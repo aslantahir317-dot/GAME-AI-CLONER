@@ -1,14 +1,22 @@
-"""Optional real-time room relay for original multiplayer prototypes.
+"""Development API for an original creator platform.
 
-This in-memory relay is for development/testing. Production deployment must add
-identity, authorization, persistent rooms, rate limiting and moderation.
+The SQLite account layer is a prototype foundation. Production deployment still
+needs HTTPS, secret management, abuse controls, backups and a security review.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import secrets
+import sqlite3
+import time
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 try:
@@ -16,40 +24,265 @@ try:
     from ai.workbench import generate_code_proposal, review_code_proposal
 except ModuleNotFoundError:
     import sys
-    from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from ai.agents import AgentTeam
     from ai.workbench import generate_code_proposal, review_code_proposal
 
-app = FastAPI(title="GAME AI CLONER Services", version="0.2.0")
+app = FastAPI(title="GAME AI CLONER Services", version="0.3.0")
 team = AgentTeam()
 ROOM_CAPACITY = 20
 MAX_MESSAGE_BYTES = 8192
+SESSION_TTL_SECONDS = 60 * 60 * 24 * 7
+PBKDF2_ITERATIONS = 210_000
+USERNAME_RE = re.compile(r"^[a-zA-Z0-9_]{3,20}$")
 rooms: dict[str, set[WebSocket]] = defaultdict(set)
+
+
+def database_path() -> str:
+    path = os.environ.get("GAME_DB_PATH", str(Path(__file__).with_name("game_data.sqlite3")))
+    if path != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def connect_db() -> sqlite3.Connection:
+    db = sqlite3.connect(database_path(), timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_salt BLOB NOT NULL,
+            password_hash BLOB NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS friend_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            receiver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            UNIQUE(sender_id, receiver_id),
+            CHECK(sender_id != receiver_id)
+        );
+        CREATE TABLE IF NOT EXISTS friendships (
+            user_low INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            user_high INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY(user_low, user_high),
+            CHECK(user_low < user_high)
+        );
+    """)
+    return db
+
+
+def password_digest(password: str, salt: bytes) -> bytes:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+
+
+def issue_session(db: sqlite3.Connection, user_id: int) -> str:
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+    now = int(time.time())
+    db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+    db.execute(
+        "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",
+        (token_hash, user_id, now + SESSION_TTL_SECONDS),
+    )
+    db.commit()
+    return token
+
+
+def current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer session required")
+    token = authorization[7:].strip()
+    if len(token) < 30 or len(token) > 200:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with connect_db() as db:
+        row = db.execute(
+            """SELECT users.id, users.username FROM sessions
+               JOIN users ON users.id = sessions.user_id
+               WHERE sessions.token_hash = ? AND sessions.expires_at > ?""",
+            (token_hash, int(time.time())),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Session expired or invalid")
+    return {"id": row["id"], "username": row["username"]}
+
 
 class PlanRequest(BaseModel):
     goal: str = Field(min_length=3, max_length=500)
     observations: list[str] = Field(default_factory=list, max_length=30)
 
+
 class CodeProposalRequest(BaseModel):
     task: str = Field(min_length=10, max_length=2000)
     context: list[dict[str, str]] = Field(default_factory=list, max_length=8)
 
+
 class CodeReviewRequest(BaseModel):
     proposal: dict[str, Any]
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=20, pattern=r"^[a-zA-Z0-9_]+$")
+    password: str = Field(min_length=10, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=20)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class FriendRequestBody(BaseModel):
+    pass
+
 
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "GAME AI CLONER", "rooms": len(rooms)}
 
+
+@app.post("/accounts/register", status_code=201)
+def register(request: RegisterRequest):
+    if not USERNAME_RE.fullmatch(request.username):
+        raise HTTPException(status_code=422, detail="Username must be 3-20 letters, numbers or underscores")
+    salt = secrets.token_bytes(16)
+    digest = password_digest(request.password, salt)
+    try:
+        with connect_db() as db:
+            cursor = db.execute(
+                "INSERT INTO users(username,password_salt,password_hash,created_at) VALUES(?,?,?,?)",
+                (request.username, salt, digest, int(time.time())),
+            )
+            user_id = cursor.lastrowid
+            token = issue_session(db, user_id)
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Username is unavailable")
+    return {"user": {"id": user_id, "username": request.username}, "access_token": token, "token_type": "bearer"}
+
+
+@app.post("/accounts/login")
+def login(request: LoginRequest):
+    with connect_db() as db:
+        row = db.execute(
+            "SELECT id,username,password_salt,password_hash FROM users WHERE username = ? COLLATE NOCASE",
+            (request.username,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        candidate = password_digest(request.password, row["password_salt"])
+        if not secrets.compare_digest(candidate, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        token = issue_session(db, row["id"])
+    return {"user": {"id": row["id"], "username": row["username"]}, "access_token": token, "token_type": "bearer"}
+
+
+@app.post("/accounts/logout")
+def logout(user: dict[str, Any] = Depends(current_user), authorization: str | None = Header(default=None)):
+    token = authorization[7:].strip()
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    with connect_db() as db:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+        db.commit()
+    return {"status": "logged_out"}
+
+
+@app.get("/me")
+def me(user: dict[str, Any] = Depends(current_user)):
+    return {"user": user}
+
+
+@app.post("/friends/{username}/request", status_code=201)
+def send_friend_request(username: str, user: dict[str, Any] = Depends(current_user)):
+    with connect_db() as db:
+        target = db.execute("SELECT id,username FROM users WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        if target["id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="You cannot friend yourself")
+        low, high = sorted((user["id"], target["id"]))
+        if db.execute("SELECT 1 FROM friendships WHERE user_low=? AND user_high=?", (low, high)).fetchone():
+            raise HTTPException(status_code=409, detail="Already friends")
+        existing = db.execute(
+            "SELECT sender_id,receiver_id FROM friend_requests WHERE (sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?)",
+            (user["id"], target["id"], target["id"], user["id"]),
+        ).fetchone()
+        if existing:
+            if existing["sender_id"] == target["id"] and existing["receiver_id"] == user["id"]:
+                db.execute("DELETE FROM friend_requests WHERE id IN (SELECT id FROM friend_requests WHERE sender_id=? AND receiver_id=?)",
+                           (target["id"], user["id"]))
+                db.execute("INSERT INTO friendships(user_low,user_high,created_at) VALUES(?,?,?)",
+                           (low, high, int(time.time())))
+                db.commit()
+                return {"status": "friends", "username": target["username"]}
+            raise HTTPException(status_code=409, detail="Friend request already pending")
+        db.execute("INSERT INTO friend_requests(sender_id,receiver_id,created_at) VALUES(?,?,?)",
+                   (user["id"], target["id"], int(time.time())))
+        db.commit()
+    return {"status": "request_sent", "username": target["username"]}
+
+
+@app.get("/friends/requests")
+def list_friend_requests(user: dict[str, Any] = Depends(current_user)):
+    with connect_db() as db:
+        rows = db.execute(
+            """SELECT users.username, friend_requests.created_at
+               FROM friend_requests JOIN users ON users.id=friend_requests.sender_id
+               WHERE friend_requests.receiver_id=? ORDER BY friend_requests.created_at""",
+            (user["id"],),
+        ).fetchall()
+    return {"requests": [{"username": row["username"], "created_at": row["created_at"]} for row in rows]}
+
+
+@app.post("/friends/{username}/accept")
+def accept_friend_request(username: str, user: dict[str, Any] = Depends(current_user)):
+    with connect_db() as db:
+        sender = db.execute("SELECT id,username FROM users WHERE username=? COLLATE NOCASE", (username,)).fetchone()
+        if sender is None:
+            raise HTTPException(status_code=404, detail="Player not found")
+        cursor = db.execute(
+            "DELETE FROM friend_requests WHERE sender_id=? AND receiver_id=?",
+            (sender["id"], user["id"]),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Friend request not found")
+        low, high = sorted((sender["id"], user["id"]))
+        db.execute("INSERT OR IGNORE INTO friendships(user_low,user_high,created_at) VALUES(?,?,?)",
+                   (low, high, int(time.time())))
+        db.commit()
+    return {"status": "friends", "username": sender["username"]}
+
+
+@app.get("/friends")
+def list_friends(user: dict[str, Any] = Depends(current_user)):
+    with connect_db() as db:
+        rows = db.execute(
+            """SELECT users.username FROM friendships
+               JOIN users ON users.id = CASE
+                 WHEN friendships.user_low=? THEN friendships.user_high
+                 ELSE friendships.user_low END
+               WHERE friendships.user_low=? OR friendships.user_high=?
+               ORDER BY users.username COLLATE NOCASE""",
+            (user["id"], user["id"], user["id"]),
+        ).fetchall()
+    return {"friends": [row["username"] for row in rows]}
+
+
 @app.post("/agents/plan")
 def create_plan(request: PlanRequest):
     return team.run(request.goal, request.observations)
 
+
 @app.post("/agents/codegen")
 def generate_code(request: CodeProposalRequest):
-    """Generate bounded, reviewable code proposals; never writes or executes files."""
-    from fastapi import HTTPException
     try:
         return generate_code_proposal(team.provider, request.task, request.context)
     except RuntimeError as exc:
@@ -57,10 +290,9 @@ def generate_code(request: CodeProposalRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+
 @app.post("/agents/review")
 def review_code(request: CodeReviewRequest):
-    """Run an independent advisory review; never applies or executes proposed code."""
-    from fastapi import HTTPException
     try:
         return review_code_proposal(team.provider, request.proposal)
     except RuntimeError as exc:
@@ -68,9 +300,11 @@ def review_code(request: CodeReviewRequest):
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+
 @app.get("/rooms")
 def room_status():
     return {"rooms": [{"id": key, "players": len(value)} for key, value in rooms.items() if value]}
+
 
 async def broadcast(room_id: str, payload: dict[str, Any], sender: WebSocket | None = None):
     message = json.dumps(payload, separators=(",", ":"))
@@ -84,6 +318,7 @@ async def broadcast(room_id: str, payload: dict[str, Any], sender: WebSocket | N
             stale.append(peer)
     for peer in stale:
         rooms[room_id].discard(peer)
+
 
 @app.websocket("/ws/rooms/{room_id}")
 async def room_socket(websocket: WebSocket, room_id: str):
