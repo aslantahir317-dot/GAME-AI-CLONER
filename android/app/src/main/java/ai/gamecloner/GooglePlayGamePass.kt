@@ -12,6 +12,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -22,6 +23,7 @@ internal class GooglePlayGamePass(
     private val activity: Activity,
     private val apiUrl: String,
     private val sessionToken: String,
+    private val username: String,
     private val onMessage: (String) -> Unit
 ) : PurchasesUpdatedListener {
     companion object {
@@ -90,6 +92,11 @@ internal class GooglePlayGamePass(
                             .setOfferToken(offer.offerToken)
                             .build()
                     )
+                )
+                .setObfuscatedAccountId(
+                    MessageDigest.getInstance("SHA-256")
+                        .digest(username.lowercase().toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
                 )
                 .build()
             activity.runOnUiThread {
