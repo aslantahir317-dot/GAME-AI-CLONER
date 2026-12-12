@@ -1,0 +1,98 @@
+package ai.gamecloner
+
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.min
+
+class GameRenderer : GLSurfaceView.Renderer {
+    @Volatile private var angleX = -18f
+    @Volatile private var angleY = 28f
+    private val projection = FloatArray(16)
+    private val view = FloatArray(16)
+    private val model = FloatArray(16)
+    private val mvp = FloatArray(16)
+    private var program = 0
+    private var positionHandle = 0
+    private var colorHandle = 0
+    private var matrixHandle = 0
+    private lateinit var vertices: FloatBuffer
+
+    // Six faces, two triangles per face. Coordinates describe an original demo cube.
+    private val cube = floatArrayOf(
+        -1f,-1f, 1f,  1f,-1f, 1f,  1f, 1f, 1f,  -1f,-1f, 1f,  1f,1f,1f,  -1f,1f,1f,
+         1f,-1f,-1f, -1f,-1f,-1f, -1f,1f,-1f,  1f,-1f,-1f, -1f,1f,-1f, 1f,1f,-1f,
+        -1f,1f,1f, 1f,1f,1f, 1f,1f,-1f, -1f,1f,1f, 1f,1f,-1f, -1f,1f,-1f,
+        -1f,-1f,-1f, 1f,-1f,-1f, 1f,-1f,1f, -1f,-1f,-1f, 1f,-1f,1f, -1f,-1f,1f,
+         1f,-1f,1f, 1f,-1f,-1f, 1f,1f,-1f, 1f,-1f,1f, 1f,1f,-1f, 1f,1f,1f,
+        -1f,-1f,-1f, -1f,-1f,1f, -1f,1f,1f, -1f,-1f,-1f, -1f,1f,1f, -1f,1f,-1f
+    )
+
+    fun rotate(dx: Float, dy: Float) {
+        angleY += dx
+        angleX = (angleX + dy).coerceIn(-85f, 85f)
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        GLES20.glClearColor(0.035f, 0.055f, 0.11f, 1f)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        vertices = ByteBuffer.allocateDirect(cube.size * 4).order(ByteOrder.nativeOrder())
+            .asFloatBuffer().apply { put(cube); position(0) }
+        val vertexShader = """
+            uniform mat4 uMvp;
+            attribute vec4 aPosition;
+            void main() { gl_Position = uMvp * aPosition; }
+        """.trimIndent()
+        val fragmentShader = """
+            precision mediump float;
+            uniform vec4 uColor;
+            void main() { gl_FragColor = uColor; }
+        """.trimIndent()
+        program = GLES20.glCreateProgram().also {
+            GLES20.glAttachShader(it, compile(GLES20.GL_VERTEX_SHADER, vertexShader))
+            GLES20.glAttachShader(it, compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader))
+            GLES20.glLinkProgram(it)
+        }
+        positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
+        colorHandle = GLES20.glGetUniformLocation(program, "uColor")
+        matrixHandle = GLES20.glGetUniformLocation(program, "uMvp")
+    }
+
+    private fun compile(type: Int, source: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, source)
+        GLES20.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, status, 0)
+        check(status[0] == GLES20.GL_TRUE) { GLES20.glGetShaderInfoLog(shader) }
+        return shader
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES20.glViewport(0, 0, width, height)
+        val ratio = width.toFloat() / height.coerceAtLeast(1)
+        Matrix.frustumM(projection, 0, -ratio, ratio, -1f, 1f, 2f, 20f)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        GLES20.glUseProgram(program)
+        Matrix.setLookAtM(view, 0, 0f, 0f, 6f, 0f, 0f, 0f, 0f, 1f, 0f)
+        Matrix.setIdentityM(model, 0)
+        Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
+        Matrix.rotateM(model, 0, angleY, 0f, 1f, 0f)
+        Matrix.multiplyMM(mvp, 0, view, 0, model, 0)
+        Matrix.multiplyMM(mvp, 0, projection, 0, mvp, 0)
+        GLES20.glUniformMatrix4fv(matrixHandle, 1, false, mvp, 0)
+        GLES20.glEnableVertexAttribArray(positionHandle)
+        GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
+        GLES20.glUniform4f(colorHandle, 0.25f, 0.72f, 1f, 1f)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, cube.size / 3)
+        GLES20.glDisableVertexAttribArray(positionHandle)
+    }
+}
