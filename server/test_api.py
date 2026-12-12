@@ -51,6 +51,9 @@ class ServiceApiTests(unittest.TestCase):
         self.assertEqual(data["billing_period"], "year")
         self.assertFalse(data["active"])
         self.assertFalse(data["purchase_enabled"])
+        self.assertTrue(data["account_bound"])
+        self.assertTrue(data["retained_on_same_account"])
+        self.assertTrue(data["billing_period_requires_renewal"])
 
     def test_health_endpoint(self):
         response = self.client.get("/health")
