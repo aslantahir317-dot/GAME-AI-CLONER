@@ -418,10 +418,7 @@ async def room_socket(websocket: WebSocket, room_id: str):
     if not authorization.startswith("Bearer ") or user_from_token(authorization[7:].strip()) is None:
         await websocket.close(code=1008, reason="Valid account session required")
         return
-    authorization = websocket.headers.get("authorization", "")
-    if not authorization.startswith("Bearer ") or user_from_token(authorization[7:].strip()) is None:
-        await websocket.close(code=1008, reason="Valid account session required")
-        return
+
     await websocket.accept()
     peers = rooms[room_id]
     if len(peers) >= ROOM_CAPACITY:
