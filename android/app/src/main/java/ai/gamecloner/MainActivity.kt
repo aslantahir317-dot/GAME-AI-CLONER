@@ -209,8 +209,37 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this).setTitle("Arkadaşlar")
                         .setMessage(if (lines.isEmpty()) "Henüz arkadaşın yok." else lines.joinToString("\n"))
                         .setPositiveButton("Arkadaş ekle") { _, _ -> promptFriendRequest(api, token) }
+                        .setNeutralButton("İstekler") { _, _ -> showIncomingRequests(api, token) }
                         .setNegativeButton("Kapat", null).show()
                 }.onFailure { toast("Arkadaşlar yüklenemedi: ${it.message}") }
+            }
+        }
+    }
+
+
+    private fun showIncomingRequests(api: String, token: String) {
+        networkExecutor.execute {
+            val result = runCatching { AccountApi(api).get("/friends/requests", token).getJSONArray("requests") }
+            runOnUiThread {
+                result.onSuccess { requests ->
+                    if (requests.length() == 0) {
+                        AlertDialog.Builder(this).setTitle("Arkadaş istekleri")
+                            .setMessage("Bekleyen istek yok.").setPositiveButton("Tamam", null).show()
+                    } else {
+                        val names = (0 until requests.length()).map { requests.getJSONObject(it).getString("username") }
+                        AlertDialog.Builder(this).setTitle("Arkadaş isteğini kabul et")
+                            .setItems(names.toTypedArray()) { _, index ->
+                                val name = names[index]
+                                networkExecutor.execute {
+                                    val accepted = runCatching { AccountApi(api).post("/friends/$name/accept", "{}", token) }
+                                    runOnUiThread {
+                                        if (accepted.isSuccess) toast("$name arkadaşlara eklendi")
+                                        else toast("Kabul edilemedi: ${accepted.exceptionOrNull()?.message}")
+                                    }
+                                }
+                            }.setNegativeButton("Kapat", null).show()
+                    }
+                }.onFailure { toast("İstekler yüklenemedi: ${it.message}") }
             }
         }
     }
