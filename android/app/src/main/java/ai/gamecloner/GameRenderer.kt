@@ -11,12 +11,12 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.min
 
 class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var angleX = -18f
     @Volatile private var angleY = 28f
-    private val world = WorldModel().apply { add(WorldObject(name = "Starter Cube")) }
+    private val world = WorldModel()
+    @Volatile private var selectedId: String? = null
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private val model = FloatArray(16)
@@ -27,22 +27,46 @@ class GameRenderer : GLSurfaceView.Renderer {
     private var matrixHandle = 0
     private lateinit var vertices: FloatBuffer
 
-    // Six faces, two triangles per face. Coordinates describe an original demo cube.
     private val cube = floatArrayOf(
-        -1f,-1f, 1f,  1f,-1f, 1f,  1f, 1f, 1f,  -1f,-1f, 1f,  1f,1f,1f,  -1f,1f,1f,
-         1f,-1f,-1f, -1f,-1f,-1f, -1f,1f,-1f,  1f,-1f,-1f, -1f,1f,-1f, 1f,1f,-1f,
+        -1f,-1f,1f, 1f,-1f,1f, 1f,1f,1f, -1f,-1f,1f, 1f,1f,1f, -1f,1f,1f,
+        1f,-1f,-1f, -1f,-1f,-1f, -1f,1f,-1f, 1f,-1f,-1f, -1f,1f,-1f, 1f,1f,-1f,
         -1f,1f,1f, 1f,1f,1f, 1f,1f,-1f, -1f,1f,1f, 1f,1f,-1f, -1f,1f,-1f,
         -1f,-1f,-1f, 1f,-1f,-1f, 1f,-1f,1f, -1f,-1f,-1f, 1f,-1f,1f, -1f,-1f,1f,
-         1f,-1f,1f, 1f,-1f,-1f, 1f,1f,-1f, 1f,-1f,1f, 1f,1f,-1f, 1f,1f,1f,
+        1f,-1f,1f, 1f,-1f,-1f, 1f,1f,-1f, 1f,-1f,1f, 1f,1f,-1f, 1f,1f,1f,
         -1f,-1f,-1f, -1f,-1f,1f, -1f,1f,1f, -1f,-1f,-1f, -1f,1f,1f, -1f,1f,-1f
     )
 
-    fun addCube(): String = world.add(WorldObject()).id
+    init { addCube() }
 
-    fun moveObject(id: String, dx: Float, dy: Float, dz: Float): Boolean =
-        world.move(id, Vec3(dx, dy, dz))
+    @Synchronized fun addCube(): String {
+        val obj = world.add(WorldObject(name = "Cube ${world.objects.size + 1}"))
+        selectedId = obj.id
+        return obj.id
+    }
 
-    fun removeObject(id: String): Boolean = world.remove(id)
+    @Synchronized fun moveSelected(dx: Float, dy: Float, dz: Float): Boolean {
+        val id = selectedId ?: return false
+        return world.move(id, Vec3(dx, dy, dz))
+    }
+
+    @Synchronized fun resizeSelected(factor: Float): Boolean {
+        val id = selectedId ?: return false
+        return world.resize(id, factor)
+    }
+
+    @Synchronized fun removeSelected(): Boolean {
+        val id = selectedId ?: return false
+        val removed = world.remove(id)
+        selectedId = world.objects.lastOrNull()?.id
+        return removed
+    }
+
+    @Synchronized fun exportScene(): String = world.toJson()
+
+    @Synchronized fun importScene(json: String) {
+        world.loadJson(json)
+        selectedId = world.objects.lastOrNull()?.id
+    }
 
     fun rotate(dx: Float, dy: Float) {
         angleY += dx
@@ -69,6 +93,9 @@ class GameRenderer : GLSurfaceView.Renderer {
             GLES20.glAttachShader(it, compile(GLES20.GL_FRAGMENT_SHADER, fragmentShader))
             GLES20.glLinkProgram(it)
         }
+        val linkStatus = IntArray(1)
+        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linkStatus, 0)
+        check(linkStatus[0] == GLES20.GL_TRUE) { GLES20.glGetProgramInfoLog(program) }
         positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
         colorHandle = GLES20.glGetUniformLocation(program, "uColor")
         matrixHandle = GLES20.glGetUniformLocation(program, "uMvp")
@@ -87,13 +114,13 @@ class GameRenderer : GLSurfaceView.Renderer {
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         val ratio = width.toFloat() / height.coerceAtLeast(1)
-        Matrix.frustumM(projection, 0, -ratio, ratio, -1f, 1f, 2f, 20f)
+        Matrix.frustumM(projection, 0, -ratio, ratio, -1f, 1f, 2f, 40f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
-        Matrix.setLookAtM(view, 0, 0f, 0f, 6f, 0f, 0f, 0f, 0f, 1f, 0f)
+        Matrix.setLookAtM(view, 0, 0f, 0f, 9f, 0f, 0f, 0f, 0f, 1f, 0f)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
         world.objects.forEach { obj ->
@@ -105,7 +132,7 @@ class GameRenderer : GLSurfaceView.Renderer {
             Matrix.multiplyMM(mvp, 0, view, 0, model, 0)
             Matrix.multiplyMM(mvp, 0, projection, 0, mvp, 0)
             GLES20.glUniformMatrix4fv(matrixHandle, 1, false, mvp, 0)
-            val color = obj.color
+            val color = if (obj.id == selectedId) 0xFFFFC857.toInt() else obj.color
             GLES20.glUniform4f(colorHandle,
                 ((color shr 16) and 0xFF) / 255f,
                 ((color shr 8) and 0xFF) / 255f,
