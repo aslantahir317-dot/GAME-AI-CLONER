@@ -117,9 +117,13 @@ class ServiceApiTests(unittest.TestCase):
         self.assertFalse(response.json()["applied"])
         self.assertFalse(response.json()["tests_executed"])
 
-    def test_websocket_room_presence_and_chat(self):
-        with self.client.websocket_connect("/ws/rooms/test-room") as first:
-            with self.client.websocket_connect("/ws/rooms/test-room") as second:
+    def test_websocket_room_presence_and_chat_requires_accounts(self):
+        first_token = self.register("RoomPlayerA").json()["access_token"]
+        second_token = self.register("RoomPlayerB").json()["access_token"]
+        first_headers = {"Authorization": f"Bearer {first_token}"}
+        second_headers = {"Authorization": f"Bearer {second_token}"}
+        with self.client.websocket_connect("/ws/rooms/test-room", headers=first_headers) as first:
+            with self.client.websocket_connect("/ws/rooms/test-room", headers=second_headers) as second:
                 first_presence = first.receive_json()
                 second_presence = first.receive_json()
                 self.assertEqual(first_presence["type"], "presence")
@@ -129,9 +133,17 @@ class ServiceApiTests(unittest.TestCase):
                 second.send_json({"type": "chat", "text": "Hello room"})
                 self.assertEqual(first.receive_json(), {"type": "chat", "text": "Hello room"})
 
+    def test_websocket_rejects_missing_or_invalid_session(self):
+        for headers in ({}, {"Authorization": "Bearer " + "x" * 40}):
+            with self.assertRaises(Exception):
+                with self.client.websocket_connect("/ws/rooms/private-room", headers=headers):
+                    pass
+
     def test_websocket_rejects_invalid_room_id(self):
+        token = self.register("RoomPlayerC").json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
         with self.assertRaises(Exception):
-            with self.client.websocket_connect("/ws/rooms/invalid%20room"):
+            with self.client.websocket_connect("/ws/rooms/invalid%20room", headers=headers):
                 pass
 
     def test_review_rejects_unsafe_path(self):
