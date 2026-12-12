@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         val commandInput = EditText(this).apply {
             hint = "Örn. 3 küp ekle"
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             setPadding(dp(12), 0, dp(10), 0)
             setTextColor(0xFFF4F7FF.toInt())
             setHintTextColor(0xFF8192AD.toInt())
