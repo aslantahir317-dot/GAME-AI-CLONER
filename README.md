@@ -3,7 +3,9 @@
 **GAME AI CLONER** is an original, extensible 3D game-platform project for Android. It is not a copy of Roblox and does not include Roblox code, assets, accounts, or services.
 
 ## What is included now
-- Native Android app using Kotlin, OpenGL ES 2.0 and a touch-controlled 3D scene.
+- Native Android app using Kotlin and OpenGL ES 2.0, with a touch-rotatable 3D scene and an in-app world editor.
+- Add, move, resize and delete cube objects; the selected object is highlighted.
+- Save and reload a versioned world locally on the Android device.
 - A small original game-engine foundation: renderer, world model and input handling.
 - A modular multi-agent Python prototype (observer, analyst, planner, developer and tester roles).
 - Optional FastAPI service for running the agent pipeline.
@@ -31,7 +33,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000
 Open `http://127.0.0.1:8000/health`.
 
 ## Project layout
-- `android/`: Android app and original OpenGL ES demo engine.
+- `android/`: Android app, OpenGL ES renderer and native world-editor controls.
 - `engine/`: engine design notes and platform-neutral world concepts.
 - `ai/`: independent agent roles and orchestration.
 - `server/`: optional local FastAPI bridge.
@@ -41,7 +43,7 @@ Open `http://127.0.0.1:8000/health`.
 - The app does not sign in to Roblox, read passwords, bypass access controls, or extract private game data.
 - A user may manually study gameplay they are allowed to access. Any future screen capture must use Android's visible, system-managed permission prompt and may be stopped at any time.
 - Build original mechanics, art, names, maps and network services. Do not reuse copyrighted assets or impersonate another platform.
-- This is a starter implementation, not a complete multiplayer game platform yet. Accounts, moderation, cloud hosting, publishing and production-grade networking require further development.
+- This is an early playable editor foundation, not a complete multiplayer game platform yet. Character movement, terrain, asset import, scripting, online accounts, authoritative multiplayer, moderation, cloud hosting and publishing remain future milestones.
 
 ## License
 See [LICENSE](LICENSE).
