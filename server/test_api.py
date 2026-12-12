@@ -47,13 +47,13 @@ class ServiceApiTests(unittest.TestCase):
         response = self.client.get("/gamepass/status", headers=headers)
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["price_usd"], 50)
-        self.assertEqual(data["billing_period"], "year")
-        self.assertFalse(data["active"])
+        self.assertEqual(data["price_usd"], 0)
+        self.assertEqual(data["billing_period"], "none")
+        self.assertTrue(data["active"])
+        self.assertTrue(data["free"])
         self.assertFalse(data["purchase_enabled"])
         self.assertTrue(data["account_bound"])
-        self.assertTrue(data["retained_on_same_account"])
-        self.assertTrue(data["billing_period_requires_renewal"])
+        self.assertIsNone(data["expires_at"])
 
     def test_health_endpoint(self):
         response = self.client.get("/health")
