@@ -17,6 +17,9 @@ class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var angleY = 28f
     private val world = WorldModel()
     @Volatile private var selectedId: String? = null
+    private var playerId: String = ""
+    @Volatile private var verticalVelocity = 0f
+    private var lastFrameNanos = 0L
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private val model = FloatArray(16)
@@ -36,7 +39,41 @@ class GameRenderer : GLSurfaceView.Renderer {
         -1f,-1f,-1f, -1f,-1f,1f, -1f,1f,1f, -1f,-1f,-1f, -1f,1f,1f, -1f,1f,-1f
     )
 
-    init { addCube() }
+    init {
+        world.add(WorldObject(name = "Ground", position = Vec3(0f, -0.25f, 0f),
+            scale = Vec3(8f, 0.25f, 8f), color = 0xFF397B58.toInt()))
+        playerId = world.add(WorldObject(name = "Player", position = Vec3(0f, 0.4f, 0f),
+            scale = Vec3(0.4f, 0.4f, 0.4f), color = 0xFF45D6C5.toInt())).id
+        addCube()
+    }
+
+    @Synchronized fun movePlayer(dx: Float, dz: Float) {
+        world.move(playerId, Vec3(dx.coerceIn(-0.5f, 0.5f), 0f, dz.coerceIn(-0.5f, 0.5f)))
+    }
+
+    @Synchronized fun jumpPlayer() {
+        val player = world.objects.firstOrNull { it.id == playerId } ?: return
+        if (player.position.y <= 0.405f) verticalVelocity = 5.2f
+    }
+
+    @Synchronized fun selectNext() {
+        val editable = world.objects.filter { it.id != playerId && it.name != "Ground" }
+        if (editable.isEmpty()) { selectedId = null; return }
+        val current = editable.indexOfFirst { it.id == selectedId }
+        selectedId = editable[(current + 1) % editable.size].id
+    }
+
+    private fun updatePlayerPhysics() {
+        val now = System.nanoTime()
+        if (lastFrameNanos == 0L) { lastFrameNanos = now; return }
+        val dt = ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+        lastFrameNanos = now
+        val player = world.objects.firstOrNull { it.id == playerId } ?: return
+        verticalVelocity = (verticalVelocity - 9.8f * dt).coerceAtLeast(-18f)
+        var nextY = player.position.y + verticalVelocity * dt
+        if (nextY < 0.4f) { nextY = 0.4f; verticalVelocity = 0f }
+        world.move(playerId, Vec3(0f, nextY - player.position.y, 0f))
+    }
 
     @Synchronized fun addCube(): String {
         val obj = world.add(WorldObject(name = "Cube ${world.objects.size + 1}"))
@@ -120,7 +157,13 @@ class GameRenderer : GLSurfaceView.Renderer {
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
-        Matrix.setLookAtM(view, 0, 0f, 0f, 9f, 0f, 0f, 0f, 0f, 1f, 0f)
+        updatePlayerPhysics()
+        val player = world.objects.firstOrNull { it.id == playerId }
+        val targetX = player?.position?.x ?: 0f
+        val targetY = player?.position?.y ?: 0f
+        val targetZ = player?.position?.z ?: 0f
+        Matrix.setLookAtM(view, 0, targetX, targetY + 3.2f, targetZ + 9f,
+            targetX, targetY, targetZ, 0f, 1f, 0f)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
         world.objects.forEach { obj ->
