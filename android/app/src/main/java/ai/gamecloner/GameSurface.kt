@@ -15,6 +15,19 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    fun addCube() = queueEvent { gameRenderer.addCube() }
+    fun moveSelected(dx: Float, dy: Float, dz: Float) =
+        queueEvent { gameRenderer.moveSelected(dx, dy, dz) }
+    fun resizeSelected(factor: Float) = queueEvent { gameRenderer.resizeSelected(factor) }
+    fun removeSelected() = queueEvent { gameRenderer.removeSelected() }
+
+    fun exportScene(): String {
+        // The world model is synchronized, so the snapshot is safe from the GL thread.
+        return gameRenderer.exportScene()
+    }
+
+    fun importScene(json: String) = queueEvent { gameRenderer.importScene(json) }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
