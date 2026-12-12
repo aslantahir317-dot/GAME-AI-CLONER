@@ -118,7 +118,7 @@ class MainActivity : Activity() {
     private fun showAccountDialog() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 4) }
         val server = EditText(this).apply {
-            hint = "API adresi (https://...)"; setSingleLine(true)
+            hint = "HTTPS API adresi (https://...)"; setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(accountPrefs.getString("api", ""))
         }
@@ -177,8 +177,8 @@ class MainActivity : Activity() {
     private fun submitAccount(apiText: String, userText: String, passText: String, register: Boolean, dialog: AlertDialog) {
         val api = apiText.trim().trimEnd('/')
         val username = userText.trim()
-        if ((!api.startsWith("https://") && !api.startsWith("http://")) || username.length !in 3..20 || passText.length < 10) {
-            toast("API adresini gir; kullanıcı adı 3-20, şifre en az 10 karakter olmalı"); return
+        if (!api.startsWith("https://") || username.length !in 3..20 || passText.length < 10) {
+            toast("HTTPS API adresi gir; kullanıcı adı 3-20, şifre en az 10 karakter olmalı"); return
         }
         accountPrefs.edit().putString("api", api).apply()
         networkExecutor.execute {
