@@ -1,6 +1,7 @@
 package ai.gamecloner
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -62,6 +63,14 @@ class MainActivity : Activity() {
         action("Büyüt") { gameView.resizeSelected(1.2f) }
         action("Küçült") { gameView.resizeSelected(0.8f) }
         action("Sil") { gameView.removeSelected() }
+        action("Dışa aktar") {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "GAME AI CLONER world")
+                putExtra(Intent.EXTRA_TEXT, gameView.exportScene())
+            }
+            startActivity(Intent.createChooser(send, "Dünyayı paylaş"))
+        }
         action("Kaydet") {
             val scene = gameView.exportScene()
             prefs.edit().putString("autosave", scene).apply()
