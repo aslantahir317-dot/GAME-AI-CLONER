@@ -415,7 +415,8 @@ async def room_socket(websocket: WebSocket, room_id: str):
         await websocket.close(code=1008, reason="Invalid room id")
         return
     authorization = websocket.headers.get("authorization", "")
-    if not authorization.startswith("Bearer ") or user_from_token(authorization[7:].strip()) is None:
+    room_user = user_from_token(authorization[7:].strip()) if authorization.startswith("Bearer ") else None
+    if room_user is None:
         await websocket.close(code=1008, reason="Valid account session required")
         return
 
@@ -450,7 +451,15 @@ async def room_socket(websocket: WebSocket, room_id: str):
                 if not isinstance(state, dict):
                     await websocket.send_json({"type": "error", "message": "state must be an object"})
                     continue
-                outgoing = {"type": "state", "state": state}
+                try:
+                    coords = {key: float(state.get(key, 0.0)) for key in ("x", "y", "z")}
+                except (TypeError, ValueError):
+                    await websocket.send_json({"type": "error", "message": "Invalid player coordinates"})
+                    continue
+                if not (-100.0 <= coords["x"] <= 100.0 and 0.0 <= coords["y"] <= 100.0 and -100.0 <= coords["z"] <= 100.0):
+                    await websocket.send_json({"type": "error", "message": "Player coordinates out of range"})
+                    continue
+                outgoing = {"type": "state", "state": {"username": room_user["username"], **coords}}
             await broadcast(room_id, outgoing, sender=websocket)
     except WebSocketDisconnect:
         pass
