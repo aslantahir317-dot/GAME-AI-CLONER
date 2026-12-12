@@ -26,9 +26,9 @@
 - [ ] Automated gameplay tests
 
 ## Milestone 4 — online platform
-- [ ] Authenticated accounts and privacy controls
+- [x] Prototype username/password accounts, hashed passwords and bearer sessions (production privacy and account recovery remain open)
 - [ ] Authoritative multiplayer server with room lifecycle
-- [ ] Friends, parties and moderated text chat
+- [x] Friend requests, acceptance and friend lists (parties and moderated chat remain open)
 - [ ] Reporting, blocking, parental safety and moderation tools
 - [ ] Creator publishing and versioned game storage
 
