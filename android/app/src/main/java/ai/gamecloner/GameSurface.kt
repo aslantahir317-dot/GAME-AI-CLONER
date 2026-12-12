@@ -20,6 +20,9 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
         queueEvent { gameRenderer.moveSelected(dx, dy, dz) }
     fun resizeSelected(factor: Float) = queueEvent { gameRenderer.resizeSelected(factor) }
     fun removeSelected() = queueEvent { gameRenderer.removeSelected() }
+    fun movePlayer(dx: Float, dz: Float) = queueEvent { gameRenderer.movePlayer(dx, dz) }
+    fun jumpPlayer() = queueEvent { gameRenderer.jumpPlayer() }
+    fun selectNext() = queueEvent { gameRenderer.selectNext() }
 
     fun exportScene(): String {
         // The world model is synchronized, so the snapshot is safe from the GL thread.
