@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/google-play-gamepass]
   workflow_dispatch:
 
 permissions:
