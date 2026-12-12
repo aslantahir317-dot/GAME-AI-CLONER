@@ -15,11 +15,11 @@
 - [x] Native editor controls to add, move, resize and delete objects
 - [x] Highlight the currently selected object
 - [x] Save and load a world locally on Android
-- [ ] Select objects by tapping them in the 3D viewport
-- [ ] Character controller, gravity and camera follow
+- [x] Cycle the selected object by tapping the 3D viewport
+- [x] Basic button-driven player movement, jump, gravity and follow camera (collision-aware controller remains open)
 
 ## Milestone 3 — creator tools
-- [ ] Terrain and primitive mesh tools
+- [x] Basic terrain tiles, cubes and wall-block placement (advanced mesh tools remain open)
 - [ ] Visual world editor with object properties
 - [ ] Original asset import pipeline
 - [ ] Scripted game rules in a restricted sandbox
