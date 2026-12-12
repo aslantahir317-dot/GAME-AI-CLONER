@@ -277,6 +277,7 @@ def google_play_subscription(purchase_token: str) -> dict[str, Any]:
     if matching is None or state not in {
         "SUBSCRIPTION_STATE_ACTIVE",
         "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+        "SUBSCRIPTION_STATE_CANCELED",
     }:
         raise HTTPException(status_code=402, detail="No active GamePass subscription was found")
     expiry_text = matching.get("expiryTime")
@@ -357,7 +358,7 @@ def verify_gamepass_purchase(
 
 @app.get("/gamepass/status")
 def gamepass_status(user: dict[str, Any] = Depends(current_user)):
-    """Return membership status. Payment activation is intentionally not exposed here."""
+    """Return account-bound membership status and refresh Google Play subscription expiry."""
     now = int(time.time())
     with connect_db() as db:
         row = db.execute(
@@ -365,6 +366,33 @@ def gamepass_status(user: dict[str, Any] = Depends(current_user)):
             (user["id"],),
         ).fetchone()
     expires_at = int(row["expires_at"]) if row else None
+    if row and expires_at and expires_at > now:
+        with connect_db() as db:
+            source_row = db.execute(
+                "SELECT source,transaction_id FROM gamepass_subscriptions WHERE user_id = ?",
+                (user["id"],),
+            ).fetchone()
+        if source_row and source_row["source"] == "google_play" and source_row["transaction_id"]:
+            try:
+                latest = google_play_subscription(source_row["transaction_id"])
+                expires_at = latest["expires_at"]
+                with connect_db() as db:
+                    db.execute(
+                        "UPDATE gamepass_subscriptions SET expires_at = ? WHERE user_id = ?",
+                        (expires_at, user["id"]),
+                    )
+                    db.commit()
+            except HTTPException as exc:
+                if exc.status_code == 402:
+                    expires_at = now
+                    with connect_db() as db:
+                        db.execute(
+                            "UPDATE gamepass_subscriptions SET expires_at = ? WHERE user_id = ?",
+                            (expires_at, user["id"]),
+                        )
+                        db.commit()
+                else:
+                    raise
     active = expires_at is not None and expires_at > now
     return {
         "product": "GamePass",
