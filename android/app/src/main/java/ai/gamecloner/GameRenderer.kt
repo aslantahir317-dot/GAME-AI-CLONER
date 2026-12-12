@@ -13,8 +13,9 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 class GameRenderer : GLSurfaceView.Renderer {
-    @Volatile private var angleX = -18f
-    @Volatile private var angleY = 28f
+    @Volatile private var angleX = 28f
+    @Volatile private var angleY = 35f
+    @Volatile private var cameraDistance = 12f
     private val world = WorldModel()
     private val remoteWorld = WorldModel()
     private val remoteIds = mutableMapOf<String, String>()
@@ -145,8 +146,12 @@ class GameRenderer : GLSurfaceView.Renderer {
     }
 
     fun rotate(dx: Float, dy: Float) {
-        angleY += dx
-        angleX = (angleX + dy).coerceIn(-85f, 85f)
+        angleY += dx * 0.45f
+        angleX = (angleX - dy * 0.35f).coerceIn(8f, 80f)
+    }
+
+    fun zoom(deltaPixels: Float) {
+        cameraDistance = (cameraDistance + deltaPixels * 0.025f).coerceIn(5f, 26f)
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -189,8 +194,8 @@ class GameRenderer : GLSurfaceView.Renderer {
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
-        val ratio = width.toFloat() / height.coerceAtLeast(1)
-        Matrix.frustumM(projection, 0, -ratio, ratio, -1f, 1f, 2f, 40f)
+        val ratio = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.25f)
+        Matrix.perspectiveM(projection, 0, 55f, ratio, 0.1f, 100f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -201,15 +206,19 @@ class GameRenderer : GLSurfaceView.Renderer {
         val targetX = player?.position?.x ?: 0f
         val targetY = player?.position?.y ?: 0f
         val targetZ = player?.position?.z ?: 0f
-        Matrix.setLookAtM(view, 0, targetX, targetY + 3.2f, targetZ + 9f,
+        val yaw = Math.toRadians(angleY.toDouble())
+        val pitch = Math.toRadians(angleX.toDouble())
+        val horizontal = cameraDistance * kotlin.math.cos(pitch).toFloat()
+        val eyeX = targetX + horizontal * kotlin.math.sin(yaw).toFloat()
+        val eyeY = targetY + cameraDistance * kotlin.math.sin(pitch).toFloat()
+        val eyeZ = targetZ + horizontal * kotlin.math.cos(yaw).toFloat()
+        Matrix.setLookAtM(view, 0, eyeX, eyeY, eyeZ,
             targetX, targetY, targetZ, 0f, 1f, 0f)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
         (world.objects + remoteWorld.objects).forEach { obj ->
             Matrix.setIdentityM(model, 0)
             Matrix.translateM(model, 0, obj.position.x, obj.position.y, obj.position.z)
-            Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
-            Matrix.rotateM(model, 0, angleY, 0f, 1f, 0f)
             Matrix.scaleM(model, 0, obj.scale.x, obj.scale.y, obj.scale.z)
             Matrix.multiplyMM(mvp, 0, view, 0, model, 0)
             Matrix.multiplyMM(mvp, 0, projection, 0, mvp, 0)
