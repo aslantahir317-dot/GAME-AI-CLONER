@@ -16,6 +16,8 @@ class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var angleX = -18f
     @Volatile private var angleY = 28f
     private val world = WorldModel()
+    private val remoteWorld = WorldModel()
+    private val remoteIds = mutableMapOf<String, String>()
     @Volatile private var selectedId: String? = null
     private var playerId: String = ""
     @Volatile private var verticalVelocity = 0f
@@ -49,6 +51,25 @@ class GameRenderer : GLSurfaceView.Renderer {
 
     @Synchronized fun movePlayer(dx: Float, dz: Float) {
         world.move(playerId, Vec3(dx.coerceIn(-0.5f, 0.5f), 0f, dz.coerceIn(-0.5f, 0.5f)))
+    }
+
+    @Synchronized fun playerState(username: String): org.json.JSONObject {
+        val p = world.objects.firstOrNull { it.id == playerId }?.position ?: Vec3()
+        return org.json.JSONObject().put("username", username.take(20))
+            .put("x", p.x).put("y", p.y).put("z", p.z)
+    }
+
+    @Synchronized fun updateRemotePlayer(username: String, x: Float, y: Float, z: Float) {
+        val safeName = username.filter { it.isLetterOrDigit() || it == '_' }.take(20).ifBlank { "Player" }
+        val id = remoteIds[safeName]
+        if (id == null) {
+            val obj = remoteWorld.add(WorldObject(name = safeName, position = Vec3(x, y, z),
+                scale = Vec3(0.38f, 0.38f, 0.38f), color = 0xFFFF8A4C.toInt()))
+            remoteIds[safeName] = obj.id
+        } else {
+            val current = remoteWorld.objects.firstOrNull { it.id == id }?.position ?: Vec3(x, y, z)
+            remoteWorld.move(id, Vec3(x - current.x, y - current.y, z - current.z))
+        }
     }
 
     @Synchronized fun jumpPlayer() {
@@ -184,7 +205,7 @@ class GameRenderer : GLSurfaceView.Renderer {
             targetX, targetY, targetZ, 0f, 1f, 0f)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
-        world.objects.forEach { obj ->
+        (world.objects + remoteWorld.objects).forEach { obj ->
             Matrix.setIdentityM(model, 0)
             Matrix.translateM(model, 0, obj.position.x, obj.position.y, obj.position.z)
             Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
