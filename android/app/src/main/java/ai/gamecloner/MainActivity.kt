@@ -1,21 +1,26 @@
 package ai.gamecloner
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.InputType
 import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var gameView: GameSurface
     private val prefs by lazy { getSharedPreferences("game_worlds", MODE_PRIVATE) }
+    private val accountPrefs by lazy { getSharedPreferences("game_account", MODE_PRIVATE) }
+    private val networkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +52,8 @@ class MainActivity : Activity() {
                 setOnClickListener { onClick() }
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
+        action("Hesap") { showAccountDialog() }
+        action("Arkadaşlar") { showFriendsDialog() }
         action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f) }
         action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f) }
         action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f) }
@@ -105,6 +112,122 @@ class MainActivity : Activity() {
         })
         setContentView(root)
         prefs.getString("autosave", null)?.let { gameView.importScene(it) }
+    }
+
+
+    private fun showAccountDialog() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 4) }
+        val server = EditText(this).apply {
+            hint = "API adresi (https://...)"; setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(accountPrefs.getString("api", ""))
+        }
+        val username = EditText(this).apply { hint = "Kullanıcı adı"; setSingleLine(true) }
+        val password = EditText(this).apply {
+            hint = "Şifre (en az 10 karakter)"; setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        panel.addView(server); panel.addView(username); panel.addView(password)
+        val token = accountPrefs.getString("token", null)
+        val status = TextView(this).apply {
+            text = if (token != null) "Giriş yapıldı: ${accountPrefs.getString("username", "")}" else "Henüz giriş yapılmadı"
+            setPadding(0, 12, 0, 0)
+        }
+        panel.addView(status)
+        val dialog = AlertDialog.Builder(this).setTitle("GAME AI CLONER • Hesap")
+            .setView(panel).setNegativeButton("Kapat", null)
+            .setNeutralButton(if (token == null) "Kayıt ol" else "Çıkış yap", null)
+            .setPositiveButton(if (token == null) "Giriş yap" else "Bağlantıyı dene", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (token == null) {
+                    submitAccount(server.text.toString(), username.text.toString(), password.text.toString(), true, dialog)
+                } else {
+                    val api = server.text.toString().trim().trimEnd('/')
+                    networkExecutor.execute {
+                        val result = runCatching { AccountApi(api).post("/accounts/logout", "{}", token) }
+                        runOnUiThread {
+                            if (result.isSuccess) {
+                                accountPrefs.edit().remove("token").remove("username").apply()
+                                toast("Çıkış yapıldı"); dialog.dismiss()
+                            } else toast("Çıkış yapılamadı: ${result.exceptionOrNull()?.message}")
+                        }
+                    }
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (token == null) {
+                    submitAccount(server.text.toString(), username.text.toString(), password.text.toString(), false, dialog)
+                } else {
+                    val api = server.text.toString().trim().trimEnd('/')
+                    accountPrefs.edit().putString("api", api).apply()
+                    networkExecutor.execute {
+                        val result = runCatching { AccountApi(api).get("/me", token) }
+                        runOnUiThread {
+                            if (result.isSuccess) toast("Hesap bağlantısı başarılı")
+                            else toast("Bağlantı hatası: ${result.exceptionOrNull()?.message}")
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun submitAccount(apiText: String, userText: String, passText: String, register: Boolean, dialog: AlertDialog) {
+        val api = apiText.trim().trimEnd('/')
+        val username = userText.trim()
+        if ((!api.startsWith("https://") && !api.startsWith("http://")) || username.length !in 3..20 || passText.length < 10) {
+            toast("API adresini gir; kullanıcı adı 3-20, şifre en az 10 karakter olmalı"); return
+        }
+        accountPrefs.edit().putString("api", api).apply()
+        networkExecutor.execute {
+            val result = runCatching {
+                val body = org.json.JSONObject().put("username", username).put("password", passText).toString()
+                AccountApi(api).post(if (register) "/accounts/register" else "/accounts/login", body)
+            }
+            runOnUiThread {
+                result.onSuccess { response ->
+                    accountPrefs.edit().putString("token", response.getString("access_token"))
+                        .putString("username", response.getJSONObject("user").getString("username")).apply()
+                    toast(if (register) "Hesap oluşturuldu" else "Giriş başarılı"); dialog.dismiss()
+                }.onFailure { toast("İşlem başarısız: ${it.message}") }
+            }
+        }
+    }
+
+    private fun showFriendsDialog() {
+        val token = accountPrefs.getString("token", null)
+        val api = accountPrefs.getString("api", null)
+        if (token == null || api.isNullOrBlank()) { toast("Önce Hesap bölümünden giriş yap"); return }
+        networkExecutor.execute {
+            val result = runCatching { AccountApi(api).get("/friends", token) }
+            runOnUiThread {
+                result.onSuccess { data ->
+                    val names = data.getJSONArray("friends")
+                    val lines = (0 until names.length()).map { names.getString(it) }
+                    AlertDialog.Builder(this).setTitle("Arkadaşlar")
+                        .setMessage(if (lines.isEmpty()) "Henüz arkadaşın yok." else lines.joinToString("\n"))
+                        .setPositiveButton("Arkadaş ekle") { _, _ -> promptFriendRequest(api, token) }
+                        .setNegativeButton("Kapat", null).show()
+                }.onFailure { toast("Arkadaşlar yüklenemedi: ${it.message}") }
+            }
+        }
+    }
+
+    private fun promptFriendRequest(api: String, token: String) {
+        val field = EditText(this).apply { hint = "Oyuncu kullanıcı adı"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Arkadaş isteği").setView(field)
+            .setNegativeButton("İptal", null).setPositiveButton("Gönder") { _, _ ->
+                val name = field.text.toString().trim()
+                if (name.matches(Regex("[A-Za-z0-9_]{3,20}"))) networkExecutor.execute {
+                    val result = runCatching { AccountApi(api).post("/friends/$name/request", "{}", token) }
+                    runOnUiThread {
+                        if (result.isSuccess) toast("Arkadaş isteği gönderildi")
+                        else toast("İstek gönderilemedi: ${result.exceptionOrNull()?.message}")
+                    }
+                } else toast("Kullanıcı adı geçersiz")
+            }.show()
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
