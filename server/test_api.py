@@ -41,6 +41,17 @@ class ServiceApiTests(unittest.TestCase):
             "username": username, "password": "correct-horse-42"
         })
 
+    def test_gamepass_status_is_account_scoped_and_not_sellable_yet(self):
+        account = self.register("PassBuyer").json()
+        headers = {"Authorization": f"Bearer {account['access_token']}"}
+        response = self.client.get("/gamepass/status", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["price_usd"], 50)
+        self.assertEqual(data["billing_period"], "year")
+        self.assertFalse(data["active"])
+        self.assertFalse(data["purchase_enabled"])
+
     def test_health_endpoint(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
