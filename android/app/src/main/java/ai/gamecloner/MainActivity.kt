@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -22,6 +24,14 @@ class MainActivity : Activity() {
     private val accountPrefs by lazy { getSharedPreferences("game_account", MODE_PRIVATE) }
     private val networkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var multiplayerClient: MultiplayerRoomClient? = null
+    private val multiplayerHandler = Handler(Looper.getMainLooper())
+    private val multiplayerSync = object : Runnable {
+        override fun run() {
+            if (multiplayerClient == null) return
+            syncPlayerState()
+            multiplayerHandler.postDelayed(this, 100L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -151,6 +161,8 @@ class MainActivity : Activity() {
                         )
                         multiplayerClient = client
                         client.connect()
+                        multiplayerHandler.removeCallbacks(multiplayerSync)
+                        multiplayerHandler.post(multiplayerSync)
                         dialog.dismiss()
                         showRoomChatDialog(client, room)
                     }
@@ -196,6 +208,7 @@ class MainActivity : Activity() {
                 } else toast("Mesaj 1-300 karakter olmalı")
             }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                multiplayerHandler.removeCallbacks(multiplayerSync)
                 client.close()
                 multiplayerClient = null
                 dialog.dismiss()
@@ -204,6 +217,7 @@ class MainActivity : Activity() {
         }
         dialog.setOnDismissListener {
             if (multiplayerClient === client) {
+                multiplayerHandler.removeCallbacks(multiplayerSync)
                 client.close()
                 multiplayerClient = null
             }
@@ -492,6 +506,7 @@ class MainActivity : Activity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     override fun onPause() {
+        multiplayerHandler.removeCallbacks(multiplayerSync)
         super.onPause()
         gameView.onPause()
     }
@@ -499,5 +514,14 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::gameView.isInitialized) gameView.onResume()
+        if (multiplayerClient != null) multiplayerHandler.post(multiplayerSync)
+    }
+
+    override fun onDestroy() {
+        multiplayerHandler.removeCallbacks(multiplayerSync)
+        multiplayerClient?.close()
+        multiplayerClient = null
+        networkExecutor.shutdown()
+        super.onDestroy()
     }
 }
