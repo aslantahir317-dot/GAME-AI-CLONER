@@ -8,7 +8,7 @@ An original Android 3D sandbox and creator-platform foundation. It is not a Robl
 - Add cubes, terrain tiles and wall blocks.
 - Select the next editable object, move it, resize it, or delete it.
 - Save and restore the scene locally on the device using versioned JSON.
-- Lightweight native Kotlin implementation; no paid AI API key is required for the local agent prototype.
+- Lightweight native Kotlin implementation. The model team runs on the server, not inside the APK.
 
 ## Multi-agent development team
 The local orchestrator coordinates specialist roles:
@@ -19,9 +19,18 @@ The local orchestrator coordinates specialist roles:
 - Creator-platform and safety — publishing, discovery, moderation and reporting requirements.
 - QA, reviewer and tester — dependency review and a checklist of acceptance tests.
 
-POST /agents/plan returns the team roster, analysis, work items, specialist briefs, dependency review and test checklist. Work items are marked queued and checks not_run until a real implementation/test runner completes them.
+POST /agents/plan returns the team roster, analysis, work items, specialist briefs, dependency review and test checklist. With a model provider configured, each specialist can generate a technical proposal; without one, deterministic role briefs are returned. Checks remain not_run until a real test runner completes them.
 
-**Honest capability note:** these built-in agents are deterministic local role workers, not 13 independent frontier AI models. The interfaces are separated so real model providers can be connected later. The observer accepts only notes deliberately supplied by the user; it does not secretly inspect other apps or collect account credentials.
+### Connect real model agents (optional)
+Set these environment variables on the server deployment (never in the Android app or Git repository):
+
+    MODEL_BASE_URL=https://your-openai-compatible-provider/v1
+    MODEL_NAME=your-model-name
+    MODEL_API_KEY=your-secret-key
+
+The adapter uses the OpenAI-compatible /chat/completions endpoint. The eight specialist roles make separate model requests. Provider limits and charges depend on the chosen provider; free, unlimited model access is not guaranteed. Keys are not returned by the API. A provider failure is reported per specialist and does not mark work complete.
+
+**Honest capability note:** the team has 13 named roles and can call a configured model separately for each of its eight specialist workstreams. These are role-separated requests to the configured model, not eight different model companies or autonomous coding agents. They generate proposals only; they do not edit files, execute code, or commit changes. The observer accepts only notes deliberately supplied by the user; it does not secretly inspect other apps or collect account credentials.
 
 ## Optional server
 Install server/requirements.txt, then run from the repository root:
@@ -39,4 +48,4 @@ The WebSocket relay is a development foundation only. It is in-memory and unauth
 GitHub Actions builds a debug APK on pushes to main. Download the artifact from the repository Actions page.
 
 ## Still under development
-This is not yet a complete Roblox-scale service. Missing major systems include real model-provider connections and execution workers, secure accounts, a production authoritative multiplayer simulation, friend/social systems, moderation and reporting workflows, creator publishing, asset import/marketplace, a visual scripting sandbox, and consent-based screen observation with a visible stop control. These are not claimed as implemented.
+This is not yet a complete Roblox-scale service. Missing major systems include autonomous code-writing/execution workers, secure accounts, a production authoritative multiplayer simulation, friend/social systems, moderation and reporting workflows, creator publishing, asset import/marketplace, a visual scripting sandbox, and consent-based screen observation with a visible stop control. These are not claimed as implemented.
