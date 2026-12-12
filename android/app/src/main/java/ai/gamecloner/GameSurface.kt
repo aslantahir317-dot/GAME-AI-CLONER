@@ -16,6 +16,8 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
     }
 
     fun addCube() = queueEvent { gameRenderer.addCube() }
+    fun addTerrainTile() = queueEvent { gameRenderer.addTerrainTile() }
+    fun addWallBlock() = queueEvent { gameRenderer.addWallBlock() }
     fun moveSelected(dx: Float, dy: Float, dz: Float) =
         queueEvent { gameRenderer.moveSelected(dx, dy, dz) }
     fun resizeSelected(factor: Float) = queueEvent { gameRenderer.resizeSelected(factor) }
