@@ -1,6 +1,15 @@
+from pathlib import Path
+import sys
+
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
-from ai.agents import AgentTeam
+
+try:
+    from ai.agents import AgentTeam
+except ModuleNotFoundError:
+    # Also support launching with the server directory as the working directory.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from ai.agents import AgentTeam
 
 app = FastAPI(title="GAME AI CLONER Agent Service", version="0.1.0")
 team = AgentTeam()
