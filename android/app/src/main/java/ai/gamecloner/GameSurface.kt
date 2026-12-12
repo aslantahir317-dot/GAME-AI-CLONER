@@ -8,6 +8,8 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
     private val gameRenderer = GameRenderer()
     private var previousX = 0f
     private var previousY = 0f
+    private var downX = 0f
+    private var downY = 0f
 
     init {
         setEGLContextClientVersion(2)
@@ -38,6 +40,8 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
             MotionEvent.ACTION_DOWN -> {
                 previousX = event.x
                 previousY = event.y
+                downX = event.x
+                downY = event.y
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -47,6 +51,10 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                if (kotlin.math.abs(event.x - downX) < 12f &&
+                    kotlin.math.abs(event.y - downY) < 12f) {
+                    selectNext()
+                }
                 performClick()
                 return true
             }
