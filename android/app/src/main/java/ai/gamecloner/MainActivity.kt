@@ -65,7 +65,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
         action("Hesap") { showAccountDialog() }
-        action("GamePass • $50/yıl") { showGamePassDialog() }
+        action("GamePass • Yıllık") { showGamePassDialog() }
         action("Arkadaşlar") { showFriendsDialog() }
         action("Oyunu yayınla") { showPublishGameDialog() }
         action("Yayınlanan oyunlar") { showPublishedGames() }
@@ -134,8 +134,8 @@ class MainActivity : Activity() {
     private fun showGamePassDialog() {
         val session = accountSession() ?: return
         val dialog = AlertDialog.Builder(this)
-            .setTitle("GAMEPASS • $50 / yıl")
-            .setMessage("Yıllık GamePass aboneliği.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nSatın alma Google Play üzerinden yapılır. Üyelik yalnızca sunucu doğrulamasından sonra açılır.")
+            .setTitle("GAMEPASS • Yıllık")
+            .setMessage("Yıllık GamePass aboneliği.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nGoogle Play fiyatı satın alma ekranında gösterilir. Üyelik yalnızca sunucu doğrulamasından sonra açılır.")
             .setPositiveButton("Google Play ile satın al", null)
             .setNeutralButton("Durumu kontrol et", null)
             .setNegativeButton("Kapat", null)
