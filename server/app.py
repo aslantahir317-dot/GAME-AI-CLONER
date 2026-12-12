@@ -79,6 +79,12 @@ def connect_db():
             PRIMARY KEY(user_low, user_high),
             CHECK(user_low < user_high)
         );
+        CREATE TABLE IF NOT EXISTS gamepass_subscriptions (
+            user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL,
+            source TEXT NOT NULL DEFAULT 'manual',
+            transaction_id TEXT UNIQUE
+        );
         CREATE TABLE IF NOT EXISTS published_games (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -238,6 +244,28 @@ def logout(user: dict[str, Any] = Depends(current_user), authorization: str | No
 @app.get("/me")
 def me(user: dict[str, Any] = Depends(current_user)):
     return {"user": user}
+
+
+@app.get("/gamepass/status")
+def gamepass_status(user: dict[str, Any] = Depends(current_user)):
+    """Return membership status. Payment activation is intentionally not exposed here."""
+    now = int(time.time())
+    with connect_db() as db:
+        row = db.execute(
+            "SELECT expires_at FROM gamepass_subscriptions WHERE user_id = ?",
+            (user["id"],),
+        ).fetchone()
+    expires_at = int(row["expires_at"]) if row else None
+    active = expires_at is not None and expires_at > now
+    return {
+        "product": "GamePass",
+        "price_usd": 50,
+        "billing_period": "year",
+        "active": active,
+        "expires_at": expires_at if active else None,
+        "purchase_enabled": False,
+        "message": "Store billing and server-side receipt verification are not configured.",
+    }
 
 
 @app.post("/friends/{username}/request", status_code=201)
