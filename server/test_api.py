@@ -1,5 +1,9 @@
-"""HTTP-level tests for the FastAPI service endpoints."""
+"""HTTP and WebSocket integration tests for the service."""
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
 from server.app import app, team
@@ -21,11 +25,21 @@ class FakeProvider:
 
 class ServiceApiTests(unittest.TestCase):
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {"GAME_DB_PATH": os.path.join(self.temp_dir.name, "test.sqlite3")})
+        self.env.start()
         self.client = TestClient(app)
         self.original_provider = team.provider
 
     def tearDown(self):
         team.provider = self.original_provider
+        self.env.stop()
+        self.temp_dir.cleanup()
+
+    def register(self, username):
+        return self.client.post("/accounts/register", json={
+            "username": username, "password": "correct-horse-42"
+        })
 
     def test_health_endpoint(self):
         response = self.client.get("/health")
@@ -33,45 +47,75 @@ class ServiceApiTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "ok")
 
     def test_plan_endpoint_returns_workstreams(self):
-        response = self.client.post(
-            "/agents/plan",
-            json={"goal": "Build an original 3D sandbox"},
-        )
+        response = self.client.post("/agents/plan", json={"goal": "Build an original 3D sandbox"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("team", response.json())
         self.assertIn("work_items", response.json())
 
+    def test_register_login_me_and_logout(self):
+        registered = self.register("Builder_01")
+        self.assertEqual(registered.status_code, 201)
+        token = registered.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        me = self.client.get("/me", headers=headers)
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()["user"]["username"], "Builder_01")
+        logged_out = self.client.post("/accounts/logout", headers=headers)
+        self.assertEqual(logged_out.status_code, 200)
+        self.assertEqual(self.client.get("/me", headers=headers).status_code, 401)
+
+    def test_login_rejects_wrong_password_and_duplicate_username(self):
+        self.assertEqual(self.register("Builder_02").status_code, 201)
+        duplicate = self.register("builder_02")
+        self.assertEqual(duplicate.status_code, 409)
+        wrong = self.client.post("/accounts/login", json={
+            "username": "Builder_02", "password": "wrong-password"
+        })
+        self.assertEqual(wrong.status_code, 401)
+
+    def test_account_requires_authenticated_session(self):
+        self.assertEqual(self.client.get("/me").status_code, 401)
+
+    def test_friend_request_and_acceptance(self):
+        first = self.register("Builder_A").json()
+        second = self.register("Builder_B").json()
+        a = {"Authorization": f"Bearer {first['access_token']}"}
+        b = {"Authorization": f"Bearer {second['access_token']}"}
+        sent = self.client.post("/friends/Builder_B/request", headers=a)
+        self.assertEqual(sent.status_code, 201)
+        pending = self.client.get("/friends/requests", headers=b)
+        self.assertEqual(pending.json()["requests"][0]["username"], "Builder_A")
+        accepted = self.client.post("/friends/Builder_A/accept", headers=b)
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(self.client.get("/friends", headers=a).json()["friends"], ["Builder_B"])
+
+    def test_cannot_send_friend_request_to_self(self):
+        user = self.register("Builder_C").json()
+        headers = {"Authorization": f"Bearer {user['access_token']}"}
+        response = self.client.post("/friends/Builder_C/request", headers=headers)
+        self.assertEqual(response.status_code, 400)
+
     def test_codegen_requires_provider(self):
         team.provider = None
-        response = self.client.post(
-            "/agents/codegen",
-            json={"task": "Create a safe scene helper"},
-        )
+        response = self.client.post("/agents/codegen", json={"task": "Create a safe scene helper"})
         self.assertEqual(response.status_code, 503)
 
     def test_codegen_returns_reviewable_proposal(self):
         team.provider = FakeProvider()
-        response = self.client.post(
-            "/agents/codegen",
-            json={"task": "Create a safe scene helper"},
-        )
+        response = self.client.post("/agents/codegen", json={"task": "Create a safe scene helper"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "awaiting_human_review")
         self.assertFalse(response.json()["applied"])
 
     def test_review_endpoint_returns_advisory_verdict(self):
         team.provider = FakeProvider()
-        response = self.client.post(
-            "/agents/review",
-            json={"proposal": {
-                "files": [{"path": "ai/example.py", "content": "VALUE = 1"}]
-            }},
-        )
+        response = self.client.post("/agents/review", json={
+            "proposal": {"files": [{"path": "ai/example.py", "content": "VALUE = 1"}]}
+        })
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["verdict"], "approve")
         self.assertFalse(response.json()["applied"])
         self.assertFalse(response.json()["tests_executed"])
-
 
     def test_websocket_room_presence_and_chat(self):
         with self.client.websocket_connect("/ws/rooms/test-room") as first:
@@ -83,8 +127,7 @@ class ServiceApiTests(unittest.TestCase):
                 self.assertEqual(second_presence["type"], "presence")
                 self.assertEqual(second_presence["players"], 2)
                 second.send_json({"type": "chat", "text": "Hello room"})
-                message = first.receive_json()
-                self.assertEqual(message, {"type": "chat", "text": "Hello room"})
+                self.assertEqual(first.receive_json(), {"type": "chat", "text": "Hello room"})
 
     def test_websocket_rejects_invalid_room_id(self):
         with self.assertRaises(Exception):
@@ -93,12 +136,9 @@ class ServiceApiTests(unittest.TestCase):
 
     def test_review_rejects_unsafe_path(self):
         team.provider = FakeProvider()
-        response = self.client.post(
-            "/agents/review",
-            json={"proposal": {
-                "files": [{"path": "../../outside.py", "content": "x"}]
-            }},
-        )
+        response = self.client.post("/agents/review", json={
+            "proposal": {"files": [{"path": "../../outside.py", "content": "x"}]}
+        })
         self.assertEqual(response.status_code, 422)
 
 
