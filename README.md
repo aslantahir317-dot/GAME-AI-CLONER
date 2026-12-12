@@ -1,49 +1,34 @@
 # GAME AI CLONER
 
-**GAME AI CLONER** is an original, extensible 3D game-platform project for Android. It is not a copy of Roblox and does not include Roblox code, assets, accounts, or services.
+An original Android 3D sandbox and creator-platform foundation. It is not a Roblox source-code or asset copy.
 
-## What is included now
-- Native Android app using Kotlin and OpenGL ES 2.0, with a touch-rotatable 3D scene and an in-app world editor.
-- Add, move, resize and delete cube objects; the selected object is highlighted.
-- Save and reload a versioned world locally on the Android device.
-- A small original game-engine foundation: renderer, world model and input handling.
-- A modular multi-agent Python prototype (observer, analyst, planner, developer and tester roles).
-- Optional FastAPI service for running the agent pipeline.
-- GitHub Actions workflow that builds a debug APK and stores it as an artifact.
+## Android world editor
+- OpenGL ES 2.0 3D viewport with touch rotation and a camera that follows the avatar.
+- A simple avatar with directional movement, jump and gravity.
+- Add cubes, terrain tiles and wall blocks.
+- Select the next editable object, move it, resize it, or delete it.
+- Save and restore the scene locally on the device using versioned JSON.
+- Lightweight native Kotlin implementation; no paid AI API key is required for the local agent prototype.
 
-## Build the Android app
-1. Open this repository in GitHub.
-2. Select **Actions** and run **Build Android APK**, or push a change to `main`.
-3. Open the completed workflow run and download the `game-ai-cloner-debug-apk` artifact.
-4. Install the APK on an Android device. Android may ask you to allow installation from the browser or file manager.
+## AI team
+The deterministic observer, analyst, planner, developer and tester roles run locally from supplied notes. The observer accepts only notes deliberately provided by the user; it does not secretly inspect other apps or collect account credentials.
 
-The workflow uses JDK 17 and Android Gradle Plugin 8.7.3. The first build downloads Gradle and Android dependencies.
-
-## Run the optional AI service
-Python 3.11+ is recommended.
+## Optional server
+Install `server/requirements.txt`, then run from the repository root:
 
 ```bash
-cd server
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 8000
+uvicorn server.app:app --host 0.0.0.0 --port 8000
 ```
 
-Open `http://127.0.0.1:8000/health`.
+- `GET /health` — health status
+- `POST /agents/plan` — multi-agent planning
+- `GET /rooms` — in-memory room status
+- `/ws/rooms/{room_id}` — bounded WebSocket relay for state/chat messages
 
-## Project layout
-- `android/`: Android app, OpenGL ES renderer and native world-editor controls.
-- `engine/`: engine design notes and platform-neutral world concepts.
-- `ai/`: independent agent roles and orchestration.
-- `server/`: optional local FastAPI bridge.
-- `.github/workflows/`: automated APK build.
+The WebSocket relay is a development foundation only. It is in-memory and unauthenticated; do not expose it publicly as a production multiplayer service. Production requires authenticated identities, authorization, server-authoritative simulation, persistence, rate limiting, moderation, abuse reporting and secure deployment.
 
-## Important boundaries
-- The app does not sign in to Roblox, read passwords, bypass access controls, or extract private game data.
-- A user may manually study gameplay they are allowed to access. Any future screen capture must use Android's visible, system-managed permission prompt and may be stopped at any time.
-- Build original mechanics, art, names, maps and network services. Do not reuse copyrighted assets or impersonate another platform.
-- This is an early playable editor foundation, not a complete multiplayer game platform yet. Character movement, terrain, asset import, scripting, online accounts, authoritative multiplayer, moderation, cloud hosting and publishing remain future milestones.
+## Build
+GitHub Actions builds a debug APK on pushes to `main`. Download the artifact from the repository Actions page.
 
-## License
-See [LICENSE](LICENSE).
+## Still under development
+This is not yet a complete Roblox-scale service. Missing major systems include secure accounts, a production authoritative multiplayer simulation, friend/social systems, moderation and reporting workflows, creator publishing, asset import/marketplace, a visual scripting sandbox, and consent-based screen observation with a visible stop control. These are not claimed as implemented.
