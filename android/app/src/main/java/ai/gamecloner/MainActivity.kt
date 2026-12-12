@@ -46,6 +46,12 @@ class MainActivity : Activity() {
                 setOnClickListener { onClick() }
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
+        action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f) }
+        action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f) }
+        action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f) }
+        action("Oyuncu ▼") { gameView.movePlayer(0f, 0.35f) }
+        action("Zıpla") { gameView.jumpPlayer() }
+        action("Seç") { gameView.selectNext() }
         action("+ Küp") { gameView.addCube() }
         action("←") { gameView.moveSelected(-0.35f, 0f, 0f) }
         action("→") { gameView.moveSelected(0.35f, 0f, 0f) }
@@ -77,7 +83,7 @@ class MainActivity : Activity() {
         root.addView(scroll, FrameLayout.LayoutParams(-1, 64, Gravity.BOTTOM))
 
         val hint = TextView(this).apply {
-            text = "Dünyayı döndürmek için boş alanda sürükle • Sarı nesne seçili"
+            text = "Oyuncuyu butonlarla hareket ettir ve zıplat • Dünyayı döndürmek için sürükle"
             textSize = 11f
             setTextColor(0xFFE6EDFF.toInt())
             setPadding(10, 7, 10, 7)
