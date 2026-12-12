@@ -70,3 +70,10 @@ and `docs/`. The response is marked `awaiting_human_review`. It does not
 write files, execute generated code, run shell commands, or commit changes.
 Review and test every proposal before manually applying it. The endpoint
 requires the optional model provider environment variables described above.
+
+
+A separate POST /agents/review endpoint accepts a proposal and makes a
+second, independent model request to inspect correctness, maintainability and
+security. It returns an advisory approve, revise or reject verdict with
+issues, security concerns and suggested tests. The review does not apply code
+or execute tests; human review remains required.
