@@ -36,6 +36,7 @@ internal class GooglePlayGamePass(
                 .enableOneTimeProducts()
                 .build()
         )
+        .enableAutoServiceReconnection()
         .build()
 
     fun purchase() {
@@ -74,7 +75,9 @@ internal class GooglePlayGamePass(
                 return@queryProductDetailsAsync
             }
             val details = detailsResult.productDetailsList.firstOrNull()
-            val offer = details?.subscriptionOfferDetails?.firstOrNull()
+            val offer = details?.subscriptionOfferDetails?.firstOrNull {
+                it.pricingPhases.pricingPhaseList.lastOrNull()?.billingPeriod == "P1Y"
+            }
             if (details == null || offer == null) {
                 onMessage("GamePass yıllık aboneliği mağazada bulunamadı. Ürün ve yıllık plan ayarlarını kontrol edin.")
                 return@queryProductDetailsAsync
