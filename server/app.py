@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field
 
 try:
     from ai.agents import AgentTeam
+    from ai.workbench import generate_code_proposal
 except ModuleNotFoundError:
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from ai.agents import AgentTeam
+    from ai.workbench import generate_code_proposal
 
 app = FastAPI(title="GAME AI CLONER Services", version="0.2.0")
 team = AgentTeam()
@@ -29,6 +31,10 @@ class PlanRequest(BaseModel):
     goal: str = Field(min_length=3, max_length=500)
     observations: list[str] = Field(default_factory=list, max_length=30)
 
+class CodeProposalRequest(BaseModel):
+    task: str = Field(min_length=10, max_length=2000)
+    context: list[dict[str, str]] = Field(default_factory=list, max_length=8)
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "GAME AI CLONER", "rooms": len(rooms)}
@@ -36,6 +42,17 @@ def health():
 @app.post("/agents/plan")
 def create_plan(request: PlanRequest):
     return team.run(request.goal, request.observations)
+
+@app.post("/agents/codegen")
+def generate_code(request: CodeProposalRequest):
+    """Generate bounded, reviewable code proposals; never writes or executes files."""
+    from fastapi import HTTPException
+    try:
+        return generate_code_proposal(team.provider, request.task, request.context)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 @app.get("/rooms")
 def room_status():
