@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("game_worlds", MODE_PRIVATE) }
     private val accountPrefs by lazy { getSharedPreferences("game_account", MODE_PRIVATE) }
     private val networkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var multiplayerClient: MultiplayerRoomClient? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
         action("Arkadaşlar") { showFriendsDialog() }
         action("Oyunu yayınla") { showPublishGameDialog() }
         action("Yayınlanan oyunlar") { showPublishedGames() }
+        action("Çok oyunculu oda") { showMultiplayerRoomDialog() }
         action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f) }
         action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f) }
         action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f) }
@@ -116,6 +118,97 @@ class MainActivity : Activity() {
         prefs.getString("autosave", null)?.let { gameView.importScene(it) }
     }
 
+
+    private fun showMultiplayerRoomDialog() {
+        val session = accountSession() ?: return
+        val roomField = EditText(this).apply {
+            hint = "Oda adı (3-32 karakter)"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Çok oyunculu oda")
+            .setMessage("Arkadaşınla aynı oda adını kullanın.")
+            .setView(roomField)
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Bağlan", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val room = roomField.text.toString().trim().lowercase()
+                        if (!room.matches(Regex("[a-z0-9-]{3,32}"))) {
+                            toast("Oda adı 3-32 karakter; harf, rakam ve - kullan")
+                            return@setOnClickListener
+                        }
+                        val wsUrl = session.first.replaceFirst("https://", "wss://")
+                            .replaceFirst("http://", "ws://") + "/ws/rooms/$room"
+                        multiplayerClient?.close()
+                        val client = MultiplayerRoomClient(
+                            wsUrl,
+                            session.second,
+                            onEvent = { message -> runOnUiThread { toast(message) } },
+                            onClosed = { message -> runOnUiThread { toast(message) } }
+                        )
+                        multiplayerClient = client
+                        client.connect()
+                        dialog.dismiss()
+                        showRoomChatDialog(client, room)
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showRoomChatDialog(client: MultiplayerRoomClient, room: String) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 4)
+        }
+        val status = TextView(this).apply {
+            text = "Oda: $room\nBağlantı kuruluyor..."
+            setPadding(0, 0, 0, 12)
+        }
+        val message = EditText(this).apply {
+            hint = "Mesajını yaz (en fazla 300 karakter)"
+            setSingleLine(true)
+        }
+        panel.addView(status)
+        panel.addView(message)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Çok oyunculu sohbet")
+            .setView(panel)
+            .setPositiveButton("Gönder", null)
+            .setNeutralButton("Bağlantıyı kes", null)
+            .setNegativeButton("Kapat", null)
+            .create()
+        client.setEventListener { event ->
+            runOnUiThread {
+                status.append("\n$event")
+                if (status.lineCount > 12) status.text = "Oda: $room\n$event"
+            }
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = message.text.toString().trim()
+                if (text.isNotEmpty() && text.length <= 300) {
+                    if (client.sendChat(text)) message.setText("")
+                    else toast("Oda bağlantısı henüz hazır değil")
+                } else toast("Mesaj 1-300 karakter olmalı")
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                client.close()
+                multiplayerClient = null
+                dialog.dismiss()
+                toast("Odadan ayrıldın")
+            }
+        }
+        dialog.setOnDismissListener {
+            if (multiplayerClient === client) {
+                client.close()
+                multiplayerClient = null
+            }
+        }
+        dialog.show()
+    }
 
     private fun accountSession(): Triple<String, String, String>? {
         val api = accountPrefs.getString("api", null)?.trim()?.trimEnd('/')
