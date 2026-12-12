@@ -12,6 +12,7 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,8 @@ def database_path() -> str:
     return path
 
 
-def connect_db() -> sqlite3.Connection:
+@contextmanager
+def connect_db():
     db = sqlite3.connect(database_path(), timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
@@ -78,7 +80,10 @@ def connect_db() -> sqlite3.Connection:
             CHECK(user_low < user_high)
         );
     """)
-    return db
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 def password_digest(password: str, salt: bytes) -> bytes:
