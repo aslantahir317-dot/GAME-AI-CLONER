@@ -7,27 +7,38 @@
 - [x] Optional local API
 - [x] Automated debug APK workflow
 
-## Milestone 2 — playable sandbox
+## Milestone 2 — world editor foundation
 - [x] Scene/entity data model with stable IDs
 - [x] Move, resize and remove scene objects in the engine model
 - [x] Versioned JSON scene serialization and validated loading
-- [ ] Wire the world model into the OpenGL renderer and editor UI
-- [ ] Character controller and camera
+- [x] Wire the world model into the OpenGL renderer
+- [x] Native editor controls to add, move, resize and delete objects
+- [x] Highlight the currently selected object
+- [x] Save and load a world locally on Android
+- [ ] Select objects by tapping them in the 3D viewport
+- [ ] Character controller, gravity and camera follow
 
 ## Milestone 3 — creator tools
-- [ ] Visual world editor
+- [ ] Terrain and primitive mesh tools
+- [ ] Visual world editor with object properties
 - [ ] Original asset import pipeline
-- [ ] Scripted game rules with a safe sandbox
+- [ ] Scripted game rules in a restricted sandbox
 - [ ] Automated gameplay tests
 
 ## Milestone 4 — online platform
 - [ ] Authenticated accounts and privacy controls
-- [ ] Authoritative multiplayer server
+- [ ] Authoritative multiplayer server with room lifecycle
 - [ ] Friends, parties and moderated text chat
-- [ ] Reporting, blocking and parental safety controls
+- [ ] Reporting, blocking, parental safety and moderation tools
+- [ ] Creator publishing and versioned game storage
 
-## Milestone 5 — authorized observation
+## Milestone 5 — authorized observation and AI collaboration
+- [x] Separate observer, analyst, planner, developer and tester agent roles
+- [x] Deterministic local agent pipeline and unit tests
 - [ ] Android MediaProjection consent flow
 - [ ] Visible recording indicator and immediate stop control
 - [ ] User-reviewed notes; no password or private-data collection
 - [ ] Transform observations into original mechanics, never copied assets
+
+## Current limitations
+This build is a 3D world-editor foundation. It is not yet a full Roblox-scale platform: there is no player controller, online multiplayer, creator publishing, asset marketplace or production moderation system.
