@@ -53,6 +53,8 @@ class MainActivity : Activity() {
         action("Zıpla") { gameView.jumpPlayer() }
         action("Seç") { gameView.selectNext() }
         action("+ Küp") { gameView.addCube() }
+        action("+ Arazi") { gameView.addTerrainTile() }
+        action("+ Duvar") { gameView.addWallBlock() }
         action("←") { gameView.moveSelected(-0.35f, 0f, 0f) }
         action("→") { gameView.moveSelected(0.35f, 0f, 0f) }
         action("↑") { gameView.moveSelected(0f, 0.35f, 0f) }
