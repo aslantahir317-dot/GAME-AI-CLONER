@@ -1,5 +1,7 @@
 import unittest
-from agents import AgentTeam, ObserverAgent
+
+from agents import AgentTeam, ObserverAgent, ReviewerAgent
+
 
 class AgentTeamTests(unittest.TestCase):
     def test_observer_limits_and_normalizes_notes(self):
@@ -8,13 +10,31 @@ class AgentTeamTests(unittest.TestCase):
         self.assertEqual(len(notes[1]), 500)
         self.assertEqual(len(notes), 2)
 
-    def test_pipeline_returns_all_roles(self):
-        result = AgentTeam().run("Build a small original 3D world", ["players can jump"])
+    def test_pipeline_assigns_specialists_and_dependencies(self):
+        result = AgentTeam().run(
+            "Build a small original 3D world",
+            ["players can jump"],
+        )
         self.assertIn("analysis", result)
-        self.assertTrue(result["plan"])
-        self.assertTrue(result["developer_tasks"])
-        self.assertTrue(result["tests"])
         self.assertEqual(result["analysis"]["features"], ["players can jump"])
+        self.assertGreaterEqual(len(result["team"]), 10)
+        self.assertEqual(result["execution_status"], "planned")
+        self.assertTrue(result["review"]["approved"])
+        self.assertGreaterEqual(len(result["specialist_briefs"]), 8)
+        self.assertTrue(all(t["status"] == "queued" for t in result["specialist_briefs"]))
+
+    def test_review_detects_missing_dependencies(self):
+        reviewer = ReviewerAgent()
+        report = reviewer.run([
+            {"work_id": "W2", "depends_on": ["W1"]}
+        ])
+        self.assertFalse(report["approved"])
+        self.assertEqual(report["missing_dependencies"], ["W1"])
+
+    def test_invalid_goal_is_rejected(self):
+        with self.assertRaises(ValueError):
+            AgentTeam().run("  ")
+
 
 if __name__ == "__main__":
     unittest.main()
