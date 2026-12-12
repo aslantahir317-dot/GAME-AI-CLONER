@@ -12,7 +12,7 @@ internal class MultiplayerRoomClient(
     private val url: String,
     private val token: String,
     private var onEvent: (String) -> Unit,
-    private val onClosed: (String) -> Unit
+    private val onDisconnected: (String) -> Unit
 ) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -52,12 +52,12 @@ internal class MultiplayerRoomClient(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 connected = false
-                onClosed("Oda bağlantı hatası: ${t.message ?: "bağlantı kurulamadı"}")
+                onDisconnected("Oda bağlantı hatası: ${t.message ?: "bağlantı kurulamadı"}")
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 connected = false
-                onClosed("Odadan ayrıldın")
+                onDisconnected("Odadan ayrıldın")
             }
         })
     }
