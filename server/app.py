@@ -79,6 +79,14 @@ def connect_db():
             PRIMARY KEY(user_low, user_high),
             CHECK(user_low < user_high)
         );
+        CREATE TABLE IF NOT EXISTS published_games (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL,
+            scene_json TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+        );
     """)
     try:
         yield db
@@ -165,6 +173,12 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=3, max_length=20)
     password: str = Field(min_length=1, max_length=128)
+
+
+class GamePublishRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=40)
+    description: str = Field(default="", max_length=240)
+    scene: dict[str, Any]
 
 
 class FriendRequestBody(BaseModel):
@@ -300,6 +314,54 @@ def list_friends(user: dict[str, Any] = Depends(current_user)):
             (user["id"], user["id"], user["id"]),
         ).fetchall()
     return {"friends": [row["username"] for row in rows]}
+
+
+@app.post("/games", status_code=201)
+def publish_game(request: GamePublishRequest, user: dict[str, Any] = Depends(current_user)):
+    scene_json = json.dumps(request.scene, separators=(",", ":"), ensure_ascii=False)
+    if len(scene_json.encode("utf-8")) > 100_000:
+        raise HTTPException(status_code=413, detail="Scene data exceeds 100 KB")
+    now = int(time.time())
+    with connect_db() as db:
+        cursor = db.execute(
+            "INSERT INTO published_games(owner_id,title,description,scene_json,created_at) VALUES(?,?,?,?,?)",
+            (user["id"], request.title.strip(), request.description.strip(), scene_json, now),
+        )
+        game_id = cursor.lastrowid
+        db.commit()
+    return {"id": game_id, "title": request.title.strip(), "owner": user["username"], "created_at": now}
+
+
+@app.get("/games")
+def list_published_games():
+    with connect_db() as db:
+        rows = db.execute(
+            """SELECT published_games.id, published_games.title, published_games.description,
+                      published_games.created_at, users.username AS owner
+               FROM published_games JOIN users ON users.id=published_games.owner_id
+               ORDER BY published_games.created_at DESC LIMIT 100"""
+        ).fetchall()
+    return {"games": [
+        {"id": row["id"], "title": row["title"], "description": row["description"],
+         "owner": row["owner"], "created_at": row["created_at"]}
+        for row in rows
+    ]}
+
+
+@app.get("/games/{game_id}")
+def get_published_game(game_id: int):
+    with connect_db() as db:
+        row = db.execute(
+            """SELECT published_games.id, published_games.title, published_games.description,
+                      published_games.scene_json, published_games.created_at, users.username AS owner
+               FROM published_games JOIN users ON users.id=published_games.owner_id
+               WHERE published_games.id=?""",
+            (game_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Game not found")
+    return {"id": row["id"], "title": row["title"], "description": row["description"],
+            "scene": json.loads(row["scene_json"]), "owner": row["owner"], "created_at": row["created_at"]}
 
 
 @app.post("/agents/plan")
