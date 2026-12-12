@@ -49,3 +49,24 @@ GitHub Actions builds a debug APK on pushes to main. Download the artifact from 
 
 ## Still under development
 This is not yet a complete Roblox-scale service. Missing major systems include autonomous code-writing/execution workers, secure accounts, a production authoritative multiplayer simulation, friend/social systems, moderation and reporting workflows, creator publishing, asset import/marketplace, a visual scripting sandbox, and consent-based screen observation with a visible stop control. These are not claimed as implemented.
+
+
+### Guarded AI coding workbench
+
+The server exposes `POST /agents/codegen` for model-backed code proposals.
+Request JSON:
+
+    {
+      "task": "Add a simple scene validation helper",
+      "context": [
+        {"path": "ai/example.py", "content": "existing source text"}
+      ]
+    }
+
+The model must return structured JSON containing a summary, proposed complete
+file contents, and suggested tests. The server enforces a small file-count and
+size limit and permits proposals only under `ai/`, `server/`, `engine/`,
+and `docs/`. The response is marked `awaiting_human_review`. It does not
+write files, execute generated code, run shell commands, or commit changes.
+Review and test every proposal before manually applying it. The endpoint
+requires the optional model provider environment variables described above.
