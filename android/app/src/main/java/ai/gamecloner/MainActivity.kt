@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         root.addView(scroll, FrameLayout.LayoutParams(-1, 64, Gravity.BOTTOM))
 
         val hint = TextView(this).apply {
-            text = "Oyuncuyu butonlarla hareket ettir ve zıplat • Dünyayı döndürmek için sürükle"
+            text = "Ekrana dokun: sıradaki nesneyi seç • Sürükle: dünyayı döndür • Butonlarla hareket et ve düzenle"
             textSize = 11f
             setTextColor(0xFFE6EDFF.toInt())
             setPadding(10, 7, 10, 7)
