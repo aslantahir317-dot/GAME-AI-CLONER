@@ -248,28 +248,18 @@ def me(user: dict[str, Any] = Depends(current_user)):
 
 @app.get("/gamepass/status")
 def gamepass_status(user: dict[str, Any] = Depends(current_user)):
-    """Return membership status. Payment activation is intentionally not exposed here."""
-    now = int(time.time())
-    with connect_db() as db:
-        row = db.execute(
-            "SELECT expires_at FROM gamepass_subscriptions WHERE user_id = ?",
-            (user["id"],),
-        ).fetchone()
-    expires_at = int(row["expires_at"]) if row else None
-    active = expires_at is not None and expires_at > now
+    """GamePass is free for every signed-in player; no billing or payment is used."""
     return {
         "product": "GamePass",
-        "price_usd": 50,
-        "billing_period": "year",
-        "active": active,
-        "expires_at": expires_at if active else None,
+        "price_usd": 0,
+        "billing_period": "none",
+        "active": True,
+        "expires_at": None,
+        "free": True,
         "purchase_enabled": False,
         "account_bound": True,
-        "retained_on_same_account": True,
-        "billing_period_requires_renewal": True,
-        "message": "Store billing and server-side receipt verification are not configured.",
+        "message": "GamePass is free. No payment or subscription is required.",
     }
-
 
 @app.post("/friends/{username}/request", status_code=201)
 def send_friend_request(username: str, user: dict[str, Any] = Depends(current_user)):
