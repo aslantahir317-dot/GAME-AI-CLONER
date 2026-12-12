@@ -3,6 +3,9 @@ package ai.gamecloner
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import ai.gamecloner.engine.Vec3
+import ai.gamecloner.engine.WorldModel
+import ai.gamecloner.engine.WorldObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -13,6 +16,7 @@ import kotlin.math.min
 class GameRenderer : GLSurfaceView.Renderer {
     @Volatile private var angleX = -18f
     @Volatile private var angleY = 28f
+    private val world = WorldModel().apply { add(WorldObject(name = "Starter Cube")) }
     private val projection = FloatArray(16)
     private val view = FloatArray(16)
     private val model = FloatArray(16)
@@ -32,6 +36,13 @@ class GameRenderer : GLSurfaceView.Renderer {
          1f,-1f,1f, 1f,-1f,-1f, 1f,1f,-1f, 1f,-1f,1f, 1f,1f,-1f, 1f,1f,1f,
         -1f,-1f,-1f, -1f,-1f,1f, -1f,1f,1f, -1f,-1f,-1f, -1f,1f,1f, -1f,1f,-1f
     )
+
+    fun addCube(): String = world.add(WorldObject()).id
+
+    fun moveObject(id: String, dx: Float, dy: Float, dz: Float): Boolean =
+        world.move(id, Vec3(dx, dy, dz))
+
+    fun removeObject(id: String): Boolean = world.remove(id)
 
     fun rotate(dx: Float, dy: Float) {
         angleY += dx
@@ -83,16 +94,24 @@ class GameRenderer : GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(program)
         Matrix.setLookAtM(view, 0, 0f, 0f, 6f, 0f, 0f, 0f, 0f, 1f, 0f)
-        Matrix.setIdentityM(model, 0)
-        Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
-        Matrix.rotateM(model, 0, angleY, 0f, 1f, 0f)
-        Matrix.multiplyMM(mvp, 0, view, 0, model, 0)
-        Matrix.multiplyMM(mvp, 0, projection, 0, mvp, 0)
-        GLES20.glUniformMatrix4fv(matrixHandle, 1, false, mvp, 0)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
-        GLES20.glUniform4f(colorHandle, 0.25f, 0.72f, 1f, 1f)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, cube.size / 3)
+        world.objects.forEach { obj ->
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, obj.position.x, obj.position.y, obj.position.z)
+            Matrix.rotateM(model, 0, angleX, 1f, 0f, 0f)
+            Matrix.rotateM(model, 0, angleY, 0f, 1f, 0f)
+            Matrix.scaleM(model, 0, obj.scale.x, obj.scale.y, obj.scale.z)
+            Matrix.multiplyMM(mvp, 0, view, 0, model, 0)
+            Matrix.multiplyMM(mvp, 0, projection, 0, mvp, 0)
+            GLES20.glUniformMatrix4fv(matrixHandle, 1, false, mvp, 0)
+            val color = obj.color
+            GLES20.glUniform4f(colorHandle,
+                ((color shr 16) and 0xFF) / 255f,
+                ((color shr 8) and 0xFF) / 255f,
+                (color and 0xFF) / 255f, 1f)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, cube.size / 3)
+        }
         GLES20.glDisableVertexAttribArray(positionHandle)
     }
 }
