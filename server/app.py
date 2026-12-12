@@ -103,12 +103,9 @@ def issue_session(db: sqlite3.Connection, user_id: int) -> str:
     return token
 
 
-def current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Bearer session required")
-    token = authorization[7:].strip()
+def user_from_token(token: str) -> dict[str, Any] | None:
     if len(token) < 30 or len(token) > 200:
-        raise HTTPException(status_code=401, detail="Invalid session")
+        return None
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     with connect_db() as db:
         row = db.execute(
@@ -118,8 +115,17 @@ def current_user(authorization: str | None = Header(default=None)) -> dict[str, 
             (token_hash, int(time.time())),
         ).fetchone()
     if row is None:
-        raise HTTPException(status_code=401, detail="Session expired or invalid")
+        return None
     return {"id": row["id"], "username": row["username"]}
+
+
+def current_user(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Bearer session required")
+    user = user_from_token(authorization[7:].strip())
+    if user is None:
+        raise HTTPException(status_code=401, detail="Session expired or invalid")
+    return user
 
 
 class PlanRequest(BaseModel):
@@ -330,6 +336,10 @@ async def room_socket(websocket: WebSocket, room_id: str):
     room_id = room_id.strip().lower()
     if not room_id or len(room_id) > 32 or not room_id.replace("-", "").isalnum():
         await websocket.close(code=1008, reason="Invalid room id")
+        return
+    authorization = websocket.headers.get("authorization", "")
+    if not authorization.startswith("Bearer ") or user_from_token(authorization[7:].strip()) is None:
+        await websocket.close(code=1008, reason="Valid account session required")
         return
     await websocket.accept()
     peers = rooms[room_id]
