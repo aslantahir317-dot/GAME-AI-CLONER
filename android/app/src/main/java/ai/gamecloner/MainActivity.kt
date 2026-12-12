@@ -64,7 +64,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
         action("Hesap") { showAccountDialog() }
-        action("GamePass • $50/yıl") { showGamePassDialog() }
+        action("GamePass • ÜCRETSİZ") { showGamePassDialog() }
         action("Arkadaşlar") { showFriendsDialog() }
         action("Oyunu yayınla") { showPublishGameDialog() }
         action("Yayınlanan oyunlar") { showPublishedGames() }
@@ -133,9 +133,9 @@ class MainActivity : Activity() {
     private fun showGamePassDialog() {
         val session = accountSession() ?: return
         val dialog = AlertDialog.Builder(this)
-            .setTitle("GAMEPASS • $50 / yıl")
-            .setMessage("GamePass yıllık üyelik planı.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nÜyelik durumunu kontrol edebilirsin.")
-            .setPositiveButton("Durumu kontrol et", null)
+            .setTitle("GAMEPASS • ÜCRETSİZ")
+            .setMessage("GamePass tüm oyuncular için ücretsizdir.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nHiçbir ödeme veya abonelik gerekmez.")
+            .setPositiveButton("Ücretsiz etkinleştir", null)
             .setNegativeButton("Kapat", null)
             .create()
         dialog.setOnShowListener {
@@ -145,12 +145,10 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         result.onSuccess { status ->
                             val active = status.optBoolean("active", false)
-                            val expires = status.optLong("expires_at", 0L)
                             val detail = if (active) {
-                                "GamePass aktif. Bitiş: " + java.text.DateFormat.getDateTimeInstance()
-                                    .format(java.util.Date(expires * 1000))
+                                "GamePass hesabında ücretsiz olarak aktif!\n\nHiçbir ücret, abonelik veya kart bilgisi gerekmez."
                             } else {
-                                "GamePass henüz aktif değil.\n\nFiyat: $50 / yıl\nSatın alma henüz etkin değil; güvenli mağaza ödemesi ve makbuz doğrulaması bağlanmadı. Bu ekranda ücret alınmaz."
+                                "GamePass şu anda etkinleştirilemedi. İnternet bağlantını kontrol edip tekrar dene."
                             }
                             AlertDialog.Builder(this).setTitle("GamePass durumu")
                                 .setMessage(detail).setPositiveButton("Tamam", null).show()
