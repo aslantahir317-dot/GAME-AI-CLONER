@@ -95,6 +95,30 @@ class ServiceApiTests(unittest.TestCase):
         response = self.client.post("/friends/Builder_C/request", headers=headers)
         self.assertEqual(response.status_code, 400)
 
+    def test_game_publish_discovery_and_detail(self):
+        account = self.register("WorldMaker").json()
+        headers = {"Authorization": f"Bearer {account['access_token']}"}
+        scene = {"version": 1, "objects": [{"type": "cube", "position": [0, 0, 0]}]}
+        published = self.client.post("/games", headers=headers, json={
+            "title": "My Tiny World", "description": "A test world", "scene": scene
+        })
+        self.assertEqual(published.status_code, 201)
+        game_id = published.json()["id"]
+        listing = self.client.get("/games")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.json()["games"][0]["title"], "My Tiny World")
+        detail = self.client.get(f"/games/{game_id}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["scene"], scene)
+
+    def test_game_publish_requires_login_and_rejects_oversized_scene(self):
+        payload = {"title": "A World", "description": "", "scene": {"objects": []}}
+        self.assertEqual(self.client.post("/games", json=payload).status_code, 401)
+        account = self.register("WorldMaker2").json()
+        headers = {"Authorization": f"Bearer {account['access_token']}"}
+        oversized = {"title": "Large World", "description": "", "scene": {"blob": "x" * 100_001}}
+        self.assertEqual(self.client.post("/games", headers=headers, json=oversized).status_code, 413)
+
     def test_codegen_requires_provider(self):
         team.provider = None
         response = self.client.post("/agents/codegen", json={"task": "Create a safe scene helper"})
