@@ -8,10 +8,11 @@
 - [x] Automated debug APK workflow
 
 ## Milestone 2 — playable sandbox
-- [ ] Scene/entity/component model
+- [x] Scene/entity data model with stable IDs
+- [x] Move, resize and remove scene objects in the engine model
+- [x] Versioned JSON scene serialization and validated loading
+- [ ] Wire the world model into the OpenGL renderer and editor UI
 - [ ] Character controller and camera
-- [ ] Place, move and delete primitive objects
-- [ ] Save and load user-created scenes
 
 ## Milestone 3 — creator tools
 - [ ] Visual world editor
@@ -22,7 +23,7 @@
 ## Milestone 4 — online platform
 - [ ] Authenticated accounts and privacy controls
 - [ ] Authoritative multiplayer server
-- [ ] Friends, parties and text chat with moderation
+- [ ] Friends, parties and moderated text chat
 - [ ] Reporting, blocking and parental safety controls
 
 ## Milestone 5 — authorized observation
