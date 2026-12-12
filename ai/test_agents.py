@@ -1,6 +1,7 @@
 import unittest
 
 from agents import AgentTeam, ObserverAgent, ReviewerAgent
+from workbench import validate_file_proposals, generate_code_proposal
 
 
 class AgentTeamTests(unittest.TestCase):
@@ -34,6 +35,36 @@ class AgentTeamTests(unittest.TestCase):
     def test_invalid_goal_is_rejected(self):
         with self.assertRaises(ValueError):
             AgentTeam().run("  ")
+
+    def test_workbench_accepts_safe_file_proposals(self):
+        result = validate_file_proposals({
+            "summary": "Add a module",
+            "files": [{"path": "ai/example.py", "content": "VALUE = 1\\n"}],
+            "tests": ["Import the module"],
+        })
+        self.assertEqual(result["status"], "awaiting_human_review")
+        self.assertFalse(result["applied"])
+
+    def test_workbench_rejects_traversal_and_secret_paths(self):
+        for path in ("../../outside.py", "ai/../outside.py", "server/.env", "android/app.py"):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    validate_file_proposals({"files": [{"path": path, "content": "x"}]})
+
+    def test_workbench_rejects_duplicate_and_oversized_files(self):
+        with self.assertRaises(ValueError):
+            validate_file_proposals({"files": [
+                {"path": "ai/a.py", "content": "1"},
+                {"path": "ai/a.py", "content": "2"},
+            ]})
+        with self.assertRaises(ValueError):
+            validate_file_proposals({"files": [
+                {"path": "ai/a.py", "content": "x" * 18001}
+            ]})
+
+    def test_codegen_requires_configured_provider(self):
+        with self.assertRaises(RuntimeError):
+            generate_code_proposal(None, "Create a safe module", [])
 
 
 if __name__ == "__main__":
