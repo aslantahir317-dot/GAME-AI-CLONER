@@ -76,9 +76,12 @@ class ServiceApiTests(unittest.TestCase):
     def test_websocket_room_presence_and_chat(self):
         with self.client.websocket_connect("/ws/rooms/test-room") as first:
             with self.client.websocket_connect("/ws/rooms/test-room") as second:
-                presence = first.receive_json()
-                self.assertEqual(presence["type"], "presence")
-                self.assertEqual(presence["players"], 2)
+                first_presence = first.receive_json()
+                second_presence = first.receive_json()
+                self.assertEqual(first_presence["type"], "presence")
+                self.assertEqual(first_presence["players"], 1)
+                self.assertEqual(second_presence["type"], "presence")
+                self.assertEqual(second_presence["players"], 2)
                 second.send_json({"type": "chat", "text": "Hello room"})
                 message = first.receive_json()
                 self.assertEqual(message, {"type": "chat", "text": "Hello room"})
