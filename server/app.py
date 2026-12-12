@@ -251,7 +251,7 @@ def me(user: dict[str, Any] = Depends(current_user)):
     return {"user": user}
 
 
-def google_play_subscription(purchase_token: str) -> dict[str, Any]:
+def google_play_subscription(purchase_token: str, username: str) -> dict[str, Any]:
     """Fetch the subscription directly from Google Play; never trust client purchase claims."""
     package_name = os.environ.get("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
     product_id = os.environ.get("GOOGLE_PLAY_GAMEPASS_PRODUCT_ID", "").strip()
@@ -271,6 +271,10 @@ def google_play_subscription(purchase_token: str) -> dict[str, Any]:
         ).execute()
     except Exception:
         raise HTTPException(status_code=502, detail="Google Play purchase verification failed")
+    external_ids = result.get("externalAccountIdentifiers") or {}
+    expected_account_id = hashlib.sha256(username.lower().encode("utf-8")).hexdigest()
+    if external_ids.get("obfuscatedExternalAccountId") != expected_account_id:
+        raise HTTPException(status_code=403, detail="Purchase is not linked to this game account")
     line_items = result.get("lineItems", [])
     matching = next((item for item in line_items if item.get("productId") == product_id), None)
     state = result.get("subscriptionState", "")
@@ -321,7 +325,7 @@ def verify_gamepass_purchase(
     request: GamePassVerifyRequest,
     user: dict[str, Any] = Depends(current_user),
 ):
-    verified = google_play_subscription(request.purchase_token)
+    verified = google_play_subscription(request.purchase_token, user["username"])
     try:
         with connect_db() as db:
             existing = db.execute(
@@ -366,7 +370,7 @@ def gamepass_status(user: dict[str, Any] = Depends(current_user)):
             (user["id"],),
         ).fetchone()
     expires_at = int(row["expires_at"]) if row else None
-    if row and expires_at and expires_at > now:
+    if row:
         with connect_db() as db:
             source_row = db.execute(
                 "SELECT source,transaction_id FROM gamepass_subscriptions WHERE user_id = ?",
@@ -374,7 +378,7 @@ def gamepass_status(user: dict[str, Any] = Depends(current_user)):
             ).fetchone()
         if source_row and source_row["source"] == "google_play" and source_row["transaction_id"]:
             try:
-                latest = google_play_subscription(source_row["transaction_id"])
+                latest = google_play_subscription(source_row["transaction_id"], user["username"])
                 expires_at = latest["expires_at"]
                 with connect_db() as db:
                     db.execute(
