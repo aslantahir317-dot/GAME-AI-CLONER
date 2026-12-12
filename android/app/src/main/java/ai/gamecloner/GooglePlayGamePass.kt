@@ -43,13 +43,12 @@ internal class GooglePlayGamePass(
 
     fun purchase() {
         if (billingClient.isReady) {
-            loadProductAndLaunch()
+            checkExistingThenLaunch()
         } else {
             billingClient.startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(result: BillingResult) {
                     if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                        restoreExistingPurchases()
-                        loadProductAndLaunch()
+                        checkExistingThenLaunch()
                     } else {
                         onMessage("Google Play bağlantısı kurulamadı: ${result.debugMessage}")
                     }
@@ -108,14 +107,31 @@ internal class GooglePlayGamePass(
         }
     }
 
-    private fun restoreExistingPurchases() {
+    private fun checkExistingThenLaunch() {
         val params = QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.SUBS)
             .build()
         billingClient.queryPurchasesAsync(params) { result, purchases ->
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                purchases.filter { it.products.contains(PRODUCT_ID) }.forEach(::verifyOnServer)
+            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                onMessage("Mevcut GamePass kontrol edilemedi: ${result.debugMessage}")
+                return@queryPurchasesAsync
             }
+            val existing = purchases.firstOrNull {
+                it.products.contains(PRODUCT_ID) && it.purchaseState == Purchase.PurchaseState.PURCHASED
+            }
+            if (existing != null) {
+                verifyOnServer(existing)
+                onMessage("Mevcut GamePass satın alımı bulundu; hesap doğrulaması yapılıyor.")
+                return@queryPurchasesAsync
+            }
+            val pending = purchases.any {
+                it.products.contains(PRODUCT_ID) && it.purchaseState == Purchase.PurchaseState.PENDING
+            }
+            if (pending) {
+                onMessage("GamePass ödemen beklemede. Yeni satın alma başlatılmadı.")
+                return@queryPurchasesAsync
+            }
+            loadProductAndLaunch()
         }
     }
 
