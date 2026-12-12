@@ -12,7 +12,8 @@ internal class MultiplayerRoomClient(
     private val url: String,
     private val token: String,
     private var onEvent: (String) -> Unit,
-    private val onDisconnected: (String) -> Unit
+    private val onDisconnected: (String) -> Unit,
+    private var onPlayerState: (String, Float, Float, Float) -> Unit = { _, _, _, _ -> }
 ) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -22,9 +23,9 @@ internal class MultiplayerRoomClient(
     @Volatile private var socket: WebSocket? = null
     @Volatile private var connected = false
 
-    fun setEventListener(listener: (String) -> Unit) {
-        onEvent = listener
-    }
+    fun setEventListener(listener: (String) -> Unit) { onEvent = listener }
+
+    fun setPlayerStateListener(listener: (String, Float, Float, Float) -> Unit) { onPlayerState = listener }
 
     fun connect() {
         val request = Request.Builder()
@@ -43,7 +44,7 @@ internal class MultiplayerRoomClient(
                     when (json.optString("type")) {
                         "presence" -> onEvent("Odada oyuncu: ${json.optInt("players")}")
                         "chat" -> onEvent("Mesaj: ${json.optString("text")}")
-                        "state" -> onEvent("Oyuncu dünyası güncellendi")
+                        "state" -> { val state = json.optJSONObject("state"); if (state != null) onPlayerState(state.optString("username", "Oyuncu").take(20), state.optDouble("x", 0.0).toFloat().coerceIn(-100f, 100f), state.optDouble("y", 0.4).toFloat().coerceIn(0f, 100f), state.optDouble("z", 0.0).toFloat().coerceIn(-100f, 100f)) }
                         "error" -> onEvent("Sunucu: ${json.optString("message")}")
                         else -> onEvent("Sunucudan yeni bilgi")
                     }
@@ -67,6 +68,12 @@ internal class MultiplayerRoomClient(
         return socket?.send(
             JSONObject().put("type", "chat").put("text", message).toString()
         ) ?: false
+    }
+
+    fun sendPlayerState(username: String, x: Float, y: Float, z: Float): Boolean {
+        if (!connected) return false
+        val state = JSONObject().put("username", username.take(20)).put("x", x.coerceIn(-100f, 100f)).put("y", y.coerceIn(0f, 100f)).put("z", z.coerceIn(-100f, 100f))
+        return socket?.send(JSONObject().put("type", "state").put("state", state).toString()) ?: false
     }
 
     fun close() {
