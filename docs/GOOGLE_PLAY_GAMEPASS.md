@@ -31,7 +31,7 @@ Also configure `GAME_DB_PATH` to a durable persistent disk path. If the host use
 1. The Android app queries the annual subscription offer from Google Play and launches the Play purchase sheet.
 2. Pending purchases do not grant membership.
 3. The app sends the purchase token to authenticated `POST /gamepass/verify`.
-4. The server independently checks the token with Google Play Developer API, verifies the package/product/state/expiry, binds the token to the signed-in account, stores the entitlement, and acknowledges the subscription.
+4. The app attaches a hashed game-account identifier. The server independently checks the token with Google Play Developer API, verifies the package/product/state/expiry and matching account identifier, stores the entitlement, and acknowledges the subscription.
 5. `GET /gamepass/status` returns the account-bound entitlement. Reinstalling the app does not erase it when the user signs into the same account.
 
 The client never activates GamePass based only on a local success callback. Do not expose service-account credentials to the client.
@@ -41,5 +41,5 @@ The client never activates GamePass based only on a local success callback. Do n
 - Complete the Play Console product, base plan, service-account permissions and hosting secrets.
 - Build and test the release package from a Play testing track with license testers.
 - Test purchase, pending payment, cancellation, renewal, expiry, reinstall/restore and refund/revocation cases.
-- Add Real-time Developer Notifications so the backend can promptly react to renewals, cancellations, holds, refunds and revocations. Until that lifecycle worker exists, status refreshes rely on the verified purchase flow and the stored expiry.
+- Add Real-time Developer Notifications so the backend can promptly react to renewals, cancellations, holds, refunds and revocations. The status endpoint re-checks the linked token with Google Play to refresh the current expiry, but RTDN is still needed for timely refund/revocation and lifecycle updates.
 - Run a full Android build and server test suite before release. This connector edit has not run those builds.
