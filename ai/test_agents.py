@@ -1,7 +1,7 @@
 import unittest
 
 from agents import AgentTeam, ObserverAgent, ReviewerAgent
-from workbench import validate_file_proposals, generate_code_proposal
+from workbench import validate_file_proposals, generate_code_proposal, review_code_proposal
 
 
 class AgentTeamTests(unittest.TestCase):
