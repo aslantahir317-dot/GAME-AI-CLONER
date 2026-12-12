@@ -12,6 +12,7 @@ import re
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timezone
 from contextlib import contextmanager
 from collections import defaultdict
 from pathlib import Path
@@ -191,6 +192,10 @@ class FriendRequestBody(BaseModel):
     pass
 
 
+class GamePassVerifyRequest(BaseModel):
+    purchase_token: str = Field(min_length=20, max_length=4096)
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "GAME AI CLONER", "rooms": len(rooms)}
@@ -246,6 +251,82 @@ def me(user: dict[str, Any] = Depends(current_user)):
     return {"user": user}
 
 
+def google_play_subscription(purchase_token: str) -> dict[str, Any]:
+    """Fetch the subscription directly from Google Play; never trust client purchase claims."""
+    package_name = os.environ.get("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
+    product_id = os.environ.get("GOOGLE_PLAY_GAMEPASS_PRODUCT_ID", "").strip()
+    credentials_path = os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "").strip()
+    if not package_name or not product_id or not credentials_path or not Path(credentials_path).is_file():
+        raise HTTPException(status_code=503, detail="Google Play verification is not configured")
+    try:
+        from google.oauth2 import service_account
+        from googleapiclient.discovery import build
+        credentials = service_account.Credentials.from_service_account_file(
+            credentials_path,
+            scopes=["https://www.googleapis.com/auth/androidpublisher"],
+        )
+        publisher = build("androidpublisher", "v3", credentials=credentials, cache_discovery=False)
+        result = publisher.purchases().subscriptionsv2().get(
+            packageName=package_name, token=purchase_token
+        ).execute()
+    except Exception:
+        raise HTTPException(status_code=502, detail="Google Play purchase verification failed")
+    line_items = result.get("lineItems", [])
+    matching = next((item for item in line_items if item.get("productId") == product_id), None)
+    state = result.get("subscriptionState", "")
+    if matching is None or state not in {
+        "SUBSCRIPTION_STATE_ACTIVE",
+        "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
+    }:
+        raise HTTPException(status_code=402, detail="No active GamePass subscription was found")
+    expiry_text = matching.get("expiryTime")
+    if not expiry_text:
+        raise HTTPException(status_code=402, detail="Google Play did not return a valid expiry date")
+    try:
+        expiry = datetime.fromisoformat(expiry_text.replace("Z", "+00:00"))
+        expires_at = int(expiry.astimezone(timezone.utc).timestamp())
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=502, detail="Invalid subscription expiry returned by Google Play")
+    if expires_at <= int(time.time()):
+        raise HTTPException(status_code=402, detail="GamePass subscription has expired")
+    return {"expires_at": expires_at, "product_id": product_id, "state": state}
+
+
+@app.post("/gamepass/verify")
+def verify_gamepass_purchase(
+    request: GamePassVerifyRequest,
+    user: dict[str, Any] = Depends(current_user),
+):
+    verified = google_play_subscription(request.purchase_token)
+    try:
+        with connect_db() as db:
+            existing = db.execute(
+                "SELECT user_id FROM gamepass_subscriptions WHERE transaction_id = ?",
+                (request.purchase_token,),
+            ).fetchone()
+            if existing is not None and existing["user_id"] != user["id"]:
+                raise HTTPException(status_code=409, detail="This purchase is already linked to another account")
+            db.execute(
+                """INSERT INTO gamepass_subscriptions(user_id,expires_at,source,transaction_id)
+                   VALUES(?,?,?,?)
+                   ON CONFLICT(user_id) DO UPDATE SET
+                     expires_at=excluded.expires_at,
+                     source=excluded.source,
+                     transaction_id=excluded.transaction_id""",
+                (user["id"], verified["expires_at"], "google_play", request.purchase_token),
+            )
+            db.commit()
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="This purchase is already linked to another account")
+    return {
+        "status": "verified",
+        "product": "GamePass",
+        "active": True,
+        "expires_at": verified["expires_at"],
+        "source": "google_play",
+    }
+
+
 @app.get("/gamepass/status")
 def gamepass_status(user: dict[str, Any] = Depends(current_user)):
     """Return membership status. Payment activation is intentionally not exposed here."""
@@ -263,11 +344,11 @@ def gamepass_status(user: dict[str, Any] = Depends(current_user)):
         "billing_period": "year",
         "active": active,
         "expires_at": expires_at if active else None,
-        "purchase_enabled": False,
+        "purchase_enabled": bool(os.environ.get("GOOGLE_PLAY_PACKAGE_NAME") and os.environ.get("GOOGLE_PLAY_GAMEPASS_PRODUCT_ID") and os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON") and Path(os.environ.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")).is_file()),
         "account_bound": True,
         "retained_on_same_account": True,
         "billing_period_requires_renewal": True,
-        "message": "Store billing and server-side receipt verification are not configured.",
+        "message": "Purchases are enabled only when Google Play package, product ID and service-account verification are configured.",
     }
 
 
