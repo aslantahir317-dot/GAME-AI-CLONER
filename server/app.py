@@ -13,13 +13,13 @@ from pydantic import BaseModel, Field
 
 try:
     from ai.agents import AgentTeam
-    from ai.workbench import generate_code_proposal, review_code_proposal, review_code_proposal
+    from ai.workbench import generate_code_proposal, review_code_proposal
 except ModuleNotFoundError:
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from ai.agents import AgentTeam
-    from ai.workbench import generate_code_proposal
+    from ai.workbench import generate_code_proposal, review_code_proposal
 
 app = FastAPI(title="GAME AI CLONER Services", version="0.2.0")
 team = AgentTeam()
