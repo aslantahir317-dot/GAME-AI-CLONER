@@ -289,7 +289,30 @@ def google_play_subscription(purchase_token: str) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail="Invalid subscription expiry returned by Google Play")
     if expires_at <= int(time.time()):
         raise HTTPException(status_code=402, detail="GamePass subscription has expired")
-    return {"expires_at": expires_at, "product_id": product_id, "state": state}
+    return {
+        "expires_at": expires_at,
+        "product_id": product_id,
+        "state": state,
+        "acknowledgement_state": result.get("acknowledgementState", ""),
+    }
+
+
+def acknowledge_google_play_subscription(purchase_token: str, product_id: str) -> None:
+    package_name = os.environ["GOOGLE_PLAY_PACKAGE_NAME"].strip()
+    credentials_path = os.environ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"].strip()
+    from google.oauth2 import service_account
+    from googleapiclient.discovery import build
+    credentials = service_account.Credentials.from_service_account_file(
+        credentials_path,
+        scopes=["https://www.googleapis.com/auth/androidpublisher"],
+    )
+    publisher = build("androidpublisher", "v3", credentials=credentials, cache_discovery=False)
+    publisher.purchases().subscriptions().acknowledge(
+        packageName=package_name,
+        subscriptionId=product_id,
+        token=purchase_token,
+        body={},
+    ).execute()
 
 
 @app.post("/gamepass/verify")
@@ -318,6 +341,11 @@ def verify_gamepass_purchase(
             db.commit()
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="This purchase is already linked to another account")
+    if verified["acknowledgement_state"] != "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED":
+        try:
+            acknowledge_google_play_subscription(request.purchase_token, verified["product_id"])
+        except Exception:
+            raise HTTPException(status_code=502, detail="Purchase verified but Google Play acknowledgement needs retry")
     return {
         "status": "verified",
         "product": "GamePass",
