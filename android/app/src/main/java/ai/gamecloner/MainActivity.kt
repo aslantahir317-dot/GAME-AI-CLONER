@@ -54,6 +54,8 @@ class MainActivity : Activity() {
         }
         action("Hesap") { showAccountDialog() }
         action("Arkadaşlar") { showFriendsDialog() }
+        action("Oyunu yayınla") { showPublishGameDialog() }
+        action("Yayınlanan oyunlar") { showPublishedGames() }
         action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f) }
         action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f) }
         action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f) }
@@ -114,6 +116,127 @@ class MainActivity : Activity() {
         prefs.getString("autosave", null)?.let { gameView.importScene(it) }
     }
 
+
+    private fun accountSession(): Triple<String, String, String>? {
+        val api = accountPrefs.getString("api", null)?.trim()?.trimEnd('/')
+        val token = accountPrefs.getString("token", null)
+        val username = accountPrefs.getString("username", null) ?: "Oyuncu"
+        if (api.isNullOrBlank() || token.isNullOrBlank()) {
+            toast("Önce Hesap bölümünden giriş yap")
+            return null
+        }
+        return Triple(api, token, username)
+    }
+
+    private fun showPublishGameDialog() {
+        val session = accountSession() ?: return
+        val titleField = EditText(this).apply { hint = "Oyun adı (3-40 karakter)"; setSingleLine(true) }
+        val descriptionField = EditText(this).apply { hint = "Açıklama (isteğe bağlı)"; minLines = 2; maxLines = 3 }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 4)
+            addView(titleField)
+            addView(descriptionField)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Dünyanı yayınla")
+            .setView(panel)
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Yayınla", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val title = titleField.text.toString().trim()
+                        val description = descriptionField.text.toString().trim()
+                        if (title.length !in 3..40 || description.length > 240) {
+                            toast("Oyun adı 3-40, açıklama en fazla 240 karakter olmalı")
+                            return@setOnClickListener
+                        }
+                        val scene = runCatching { org.json.JSONObject(gameView.exportScene()) }
+                        if (scene.isFailure) {
+                            toast("Dünya verisi hazırlanamadı")
+                            return@setOnClickListener
+                        }
+                        val body = org.json.JSONObject()
+                            .put("title", title)
+                            .put("description", description)
+                            .put("scene", scene.getOrThrow())
+                            .toString()
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                        networkExecutor.execute {
+                            val result = runCatching { AccountApi(session.first).post("/games", body, session.second) }
+                            runOnUiThread {
+                                if (result.isSuccess) {
+                                    val id = result.getOrThrow().optInt("id")
+                                    toast("Oyun yayınlandı! Oyun no: $id")
+                                    dialog.dismiss()
+                                } else {
+                                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                                    toast("Yayınlanamadı: ${result.exceptionOrNull()?.message}")
+                                }
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showPublishedGames() {
+        val session = accountSession() ?: return
+        networkExecutor.execute {
+            val result = runCatching { AccountApi(session.first).get("/games", session.second).getJSONArray("games") }
+            runOnUiThread {
+                result.onSuccess { games ->
+                    if (games.length() == 0) {
+                        AlertDialog.Builder(this).setTitle("Yayınlanan oyunlar")
+                            .setMessage("Henüz yayınlanmış oyun yok. İlk oyunu sen yayınla!")
+                            .setPositiveButton("Tamam", null).show()
+                    } else {
+                        val labels = (0 until games.length()).map { index ->
+                            val game = games.getJSONObject(index)
+                            "${game.optString("title")}  •  @${game.optString("owner")}"
+                        }
+                        AlertDialog.Builder(this).setTitle("Yayınlanan oyunlar")
+                            .setItems(labels.toTypedArray()) { _, index ->
+                                val id = games.getJSONObject(index).optInt("id")
+                                openPublishedGame(session.first, session.second, id)
+                            }
+                            .setNegativeButton("Kapat", null).show()
+                    }
+                }.onFailure { toast("Oyunlar alınamadı: ${it.message}") }
+            }
+        }
+    }
+
+    private fun openPublishedGame(api: String, token: String, gameId: Int) {
+        networkExecutor.execute {
+            val result = runCatching { AccountApi(api).get("/games/$gameId", token) }
+            runOnUiThread {
+                result.onSuccess { game ->
+                    val scene = game.optJSONObject("scene")
+                    if (scene == null) {
+                        toast("Bu oyunun dünya verisi bozuk")
+                    } else {
+                        val confirm = AlertDialog.Builder(this)
+                            .setTitle(game.optString("title", "Oyun"))
+                            .setMessage("Yayınlayan: @${game.optString("owner")}\n\n${game.optString("description")}")
+                            .setNegativeButton("İptal", null)
+                            .setPositiveButton("Dünyayı aç", null)
+                            .create()
+                        confirm.setOnShowListener {
+                            confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                runCatching { gameView.importScene(scene.toString()) }
+                                    .onSuccess { toast("Oyun dünyası açıldı"); confirm.dismiss() }
+                                    .onFailure { toast("Dünya açılamadı: ${it.message}") }
+                            }
+                        }
+                        confirm.show()
+                    }
+                }.onFailure { toast("Oyun açılamadı: ${it.message}") }
+            }
+        }
+    }
 
     private fun showAccountDialog() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 4) }
