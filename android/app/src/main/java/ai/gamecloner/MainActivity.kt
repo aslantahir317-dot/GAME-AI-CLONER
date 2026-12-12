@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -86,6 +87,7 @@ class MainActivity : Activity() {
             bottomMargin = 68
         })
         setContentView(root)
+        prefs.getString("autosave", null)?.let { gameView.importScene(it) }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
