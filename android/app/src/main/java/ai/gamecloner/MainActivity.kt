@@ -3,6 +3,7 @@ package ai.gamecloner
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -33,104 +34,303 @@ class MainActivity : Activity() {
         }
     }
 
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         gameView = GameSurface(this)
-        val root = FrameLayout(this)
-        root.setBackgroundColor(0xFF080F20.toInt())
-        root.addView(gameView, FrameLayout.LayoutParams(-1, -1))
 
-        val header = TextView(this).apply {
-            text = "GAME AI CLONER  •  WORLD EDITOR"
-            textSize = 15f
-            setTextColor(0xFFFFFFFF.toInt())
-            setPadding(18, 13, 18, 13)
-            setBackgroundColor(0xDD111D35.toInt())
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFF080F20.toInt())
         }
-        root.addView(header, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
-        val controls = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8, 8, 8, 8)
-            setBackgroundColor(0xE6111D35.toInt())
+            setPadding(dp(16), dp(7), dp(12), dp(7))
+            setBackgroundColor(0xFF101B30.toInt())
         }
-        fun action(label: String, onClick: () -> Unit) {
-            controls.addView(Button(this).apply {
-                text = label
-                textSize = 12f
-                isAllCaps = false
-                setOnClickListener { onClick() }
-            }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        action("Hesap") { showAccountDialog() }
-        action("Roblox • Bağlantı kurulumu") { showRobloxSetupDialog() }
-        action("GamePass • ÜCRETSİZ") { showGamePassDialog() }
-        action("Arkadaşlar") { showFriendsDialog() }
-        action("Oyunu yayınla") { showPublishGameDialog() }
-        action("Yayınlanan oyunlar") { showPublishedGames() }
-        action("Çok oyunculu oda") { showMultiplayerRoomDialog() }
-        action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f); syncPlayerState() }
-        action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f); syncPlayerState() }
-        action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f); syncPlayerState() }
-        action("Oyuncu ▼") { gameView.movePlayer(0f, 0.35f); syncPlayerState() }
-        action("Zıpla") { gameView.jumpPlayer(); syncPlayerState() }
-        action("Seç") { gameView.selectNext() }
-        action("+ Küp") { gameView.addCube() }
-        action("+ Arazi") { gameView.addTerrainTile() }
-        action("+ Duvar") { gameView.addWallBlock() }
-        action("←") { gameView.moveSelected(-0.35f, 0f, 0f) }
-        action("→") { gameView.moveSelected(0.35f, 0f, 0f) }
-        action("↑") { gameView.moveSelected(0f, 0.35f, 0f) }
-        action("↓") { gameView.moveSelected(0f, -0.35f, 0f) }
-        action("Büyüt") { gameView.resizeSelected(1.2f) }
-        action("Küçült") { gameView.resizeSelected(0.8f) }
-        action("Sil") { gameView.removeSelected() }
-        action("Dışa aktar") {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"
-                putExtra(Intent.EXTRA_SUBJECT, "GAME AI CLONER world")
-                putExtra(Intent.EXTRA_TEXT, gameView.exportScene())
-            }
-            startActivity(Intent.createChooser(send, "Dünyayı paylaş"))
-        }
-        action("Kaydet") {
-            val scene = gameView.exportScene()
-            prefs.edit().putString("autosave", scene).apply()
-            toast("Dünya telefona kaydedildi")
-        }
-        action("Yükle") {
-            val scene = prefs.getString("autosave", null)
-            if (scene == null) toast("Henüz kayıtlı dünya yok")
-            else try {
-                gameView.importScene(scene)
-                toast("Dünya yüklendi")
-            } catch (e: Exception) {
-                toast("Kayıt açılamadı: " + (e.message ?: "geçersiz veri"))
-            }
-        }
-
-        val scroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = true
-            addView(controls)
-        }
-        root.addView(scroll, FrameLayout.LayoutParams(-1, 64, Gravity.BOTTOM))
-
-        val hint = TextView(this).apply {
-            text = "Ekrana dokun: sıradaki nesneyi seç • Sürükle: dünyayı döndür • Butonlarla hareket et ve düzenle"
-            textSize = 11f
-            setTextColor(0xFFE6EDFF.toInt())
-            setPadding(10, 7, 10, 7)
-            setBackgroundColor(0xAA111D35.toInt())
-        }
-        root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = 68
+        brand.addView(TextView(this).apply {
+            text = "GAME AI CLONER"
+            textSize = 17f
+            setTextColor(0xFFF4F7FF.toInt())
+            setTypeface(null, android.graphics.Typeface.BOLD)
         })
+        brand.addView(TextView(this).apply {
+            text = "MOBILE CREATOR STUDIO  •  ÜCRETSİZ"
+            textSize = 9f
+            setTextColor(0xFF62D9CF.toInt())
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(
+            createEditorButton("MENÜ", true) { showEditorMenu() },
+            LinearLayout.LayoutParams(dp(78), dp(40))
+        )
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
+
+        val stage = FrameLayout(this).apply {
+            setBackgroundColor(0xFF07101F.toInt())
+        }
+        stage.addView(gameView, FrameLayout.LayoutParams(-1, -1))
+
+        val stageBadge = TextView(this).apply {
+            text = "●  3D SAHNE"
+            textSize = 10f
+            setTextColor(0xFFDAFFF9.toInt())
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = GradientDrawable().apply {
+                setColor(0xCC102B38.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFF286070.toInt())
+            }
+        }
+        stage.addView(stageBadge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            setMargins(dp(12), dp(12), 0, 0)
+        })
+
+        val stageHint = TextView(this).apply {
+            text = "Sürükle: kamerayı döndür   •   İki parmak: yakınlaştır   •   Dokun: nesne seç"
+            textSize = 10f
+            setTextColor(0xFFE2E9F7.toInt())
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = GradientDrawable().apply {
+                setColor(0xB8101B30.toInt())
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        stage.addView(stageHint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(8), 0, dp(8), dp(8))
+        })
+        root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(5), dp(8), dp(7))
+            setBackgroundColor(0xFF0D1729.toInt())
+        }
+        addActionRow(panel, listOf(
+            "Seç" to { gameView.selectNext() },
+            "+ Küp" to { gameView.addCube() },
+            "Arazi" to { gameView.addTerrainTile() },
+            "Duvar" to { gameView.addWallBlock() }
+        ), 1)
+        addActionRow(panel, listOf(
+            "X −" to { gameView.moveSelected(-0.35f, 0f, 0f) },
+            "X +" to { gameView.moveSelected(0.35f, 0f, 0f) },
+            "Z −" to { gameView.moveSelected(0f, 0f, -0.35f) },
+            "Z +" to { gameView.moveSelected(0f, 0f, 0.35f) }
+        ))
+        addActionRow(panel, listOf(
+            "Büyüt" to { gameView.resizeSelected(1.2f) },
+            "Küçült" to { gameView.resizeSelected(0.8f) },
+            "Sil" to { gameView.removeSelected() },
+            "Zıpla" to { gameView.jumpPlayer(); syncPlayerState() }
+        ))
+        addActionRow(panel, listOf(
+            "Oyuncu ←" to { gameView.movePlayer(-0.35f, 0f); syncPlayerState() },
+            "Oyuncu →" to { gameView.movePlayer(0.35f, 0f); syncPlayerState() },
+            "Oyuncu ↑" to { gameView.movePlayer(0f, -0.35f); syncPlayerState() },
+            "Oyuncu ↓" to { gameView.movePlayer(0f, 0.35f); syncPlayerState() }
+        ))
+        addActionRow(panel, listOf(
+            "Kaydet" to { saveWorld() },
+            "Yükle" to { loadWorld() },
+            "Paylaş" to { shareWorld() }
+        ))
+
+        val commandLabel = TextView(this).apply {
+            text = "HIZLI KOMUT  •  ÇEVRİMDIŞI"
+            textSize = 9f
+            setTextColor(0xFF8FA5C4.toInt())
+            setPadding(dp(3), dp(5), 0, dp(3))
+        }
+        panel.addView(commandLabel)
+        val commandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val commandInput = EditText(this).apply {
+            hint = "Örn. 3 küp ekle"
+            textSize = 13f
+            singleLine = true
+            setPadding(dp(12), 0, dp(10), 0)
+            setTextColor(0xFFF4F7FF.toInt())
+            setHintTextColor(0xFF8192AD.toInt())
+            background = GradientDrawable().apply {
+                setColor(0xFF14233B.toInt())
+                cornerRadius = dp(11).toFloat()
+                setStroke(dp(1), 0xFF2A405F.toInt())
+            }
+        }
+        commandRow.addView(commandInput, LinearLayout.LayoutParams(0, dp(43), 1f).apply {
+            rightMargin = dp(7)
+        })
+        commandRow.addView(
+            createEditorButton("UYGULA", true) {
+                runQuickCommand(commandInput.text.toString())
+                commandInput.setText("")
+            },
+            LinearLayout.LayoutParams(dp(86), dp(43))
+        )
+        panel.addView(commandRow)
+        root.addView(panel, LinearLayout.LayoutParams(-1, -2))
+
         setContentView(root)
-        prefs.getString("autosave", null)?.let { gameView.importScene(it) }
+        prefs.getString("autosave", null)?.let { saved ->
+            runCatching { gameView.importScene(saved) }
+                .onFailure { toast("Kayıt açılamadı: " + (it.message ?: "geçersiz veri")) }
+        }
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
+    private fun createEditorButton(
+        label: String,
+        primary: Boolean = false,
+        action: () -> Unit
+    ): TextView = TextView(this).apply {
+        text = label
+        textSize = 11f
+        gravity = Gravity.CENTER
+        maxLines = 1
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFDCE6F7.toInt())
+        setTypeface(null, android.graphics.Typeface.BOLD)
+        setPadding(dp(3), dp(4), dp(3), dp(4))
+        background = GradientDrawable().apply {
+            setColor(if (primary) 0xFF176B78.toInt() else 0xFF172640.toInt())
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), if (primary) 0xFF2E9AA1.toInt() else 0xFF2B3D5A.toInt())
+        }
+        setOnClickListener { action() }
+    }
+
+    private fun addActionRow(
+        parent: LinearLayout,
+        actions: List<Pair<String, () -> Unit>>,
+        primaryIndex: Int = -1
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        parent.addView(row, LinearLayout.LayoutParams(-1, dp(41)).apply {
+            topMargin = dp(2)
+        })
+        actions.forEachIndexed { index, item ->
+            row.addView(
+                createEditorButton(item.first, index == primaryIndex, item.second),
+                LinearLayout.LayoutParams(0, dp(39), 1f).apply {
+                    if (index > 0) leftMargin = dp(4)
+                }
+            )
+        }
+    }
+
+    private fun showEditorMenu() {
+        val items = arrayOf(
+            "Hesap",
+            "Roblox bağlantı kurulumu",
+            "GamePass • ücretsiz",
+            "Arkadaşlar",
+            "Oyunu yayınla",
+            "Yayınlanan oyunlar",
+            "Çok oyunculu oda"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Creator menüsü")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showAccountDialog()
+                    1 -> showRobloxSetupDialog()
+                    2 -> showGamePassDialog()
+                    3 -> showFriendsDialog()
+                    4 -> showPublishGameDialog()
+                    5 -> showPublishedGames()
+                    6 -> showMultiplayerRoomDialog()
+                }
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun saveWorld() {
+        runCatching {
+            prefs.edit().putString("autosave", gameView.exportScene()).apply()
+        }.onSuccess {
+            toast("Dünya telefona kaydedildi")
+        }.onFailure {
+            toast("Kayıt yapılamadı: " + (it.message ?: "bilinmeyen hata"))
+        }
+    }
+
+    private fun loadWorld() {
+        val scene = prefs.getString("autosave", null)
+        if (scene == null) {
+            toast("Henüz kayıtlı dünya yok")
+            return
+        }
+        runCatching { gameView.importScene(scene) }
+            .onSuccess { toast("Dünya yüklendi") }
+            .onFailure { toast("Kayıt açılamadı: " + (it.message ?: "geçersiz veri")) }
+    }
+
+    private fun shareWorld() {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, "GAME AI CLONER world")
+            putExtra(Intent.EXTRA_TEXT, gameView.exportScene())
+        }
+        startActivity(Intent.createChooser(send, "Dünyayı paylaş"))
+    }
+
+    private fun runQuickCommand(raw: String) {
+        val command = raw.trim().lowercase(java.util.Locale.forLanguageTag("tr-TR"))
+        if (command.isBlank()) {
+            toast("Önce bir komut yaz")
+            return
+        }
+        val amount = Regex("([0-9]{1,2})").find(command)
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 20) ?: 1
+
+        when {
+            command.contains("küp") || command.contains("cube") -> {
+                repeat(amount) { gameView.addCube() }
+                toast(amount.toString() + " küp eklendi")
+            }
+            command.contains("arazi") || command.contains("zemin") -> {
+                repeat(amount) { gameView.addTerrainTile() }
+                toast(amount.toString() + " arazi parçası eklendi")
+            }
+            command.contains("duvar") -> {
+                repeat(amount) { gameView.addWallBlock() }
+                toast(amount.toString() + " duvar eklendi")
+            }
+            command.contains("büyüt") -> {
+                gameView.resizeSelected(1.2f)
+                toast("Seçili nesne büyütüldü")
+            }
+            command.contains("küçült") -> {
+                gameView.resizeSelected(0.8f)
+                toast("Seçili nesne küçültüldü")
+            }
+            command.contains("sil") -> {
+                gameView.removeSelected()
+                toast("Seçili nesne silindi")
+            }
+            command.contains("sağa") -> gameView.moveSelected(0.35f, 0f, 0f)
+            command.contains("sola") -> gameView.moveSelected(-0.35f, 0f, 0f)
+            command.contains("ileri") -> gameView.moveSelected(0f, 0f, -0.35f)
+            command.contains("geri") -> gameView.moveSelected(0f, 0f, 0.35f)
+            command.contains("kaydet") -> saveWorld()
+            command.contains("yükle") -> loadWorld()
+            else -> toast("Desteklenenler: küp, arazi, duvar, büyüt, küçült, sil, sağa, sola, ileri, geri, kaydet")
+        }
+    }
 
     private fun showRobloxSetupDialog() {
         AlertDialog.Builder(this)

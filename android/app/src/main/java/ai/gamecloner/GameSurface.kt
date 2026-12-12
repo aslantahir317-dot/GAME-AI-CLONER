@@ -10,6 +10,7 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
     private var previousY = 0f
     private var downX = 0f
     private var downY = 0f
+    private var previousPinchDistance = 0f
 
     init {
         setEGLContextClientVersion(2)
@@ -44,24 +45,47 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
                 previousY = event.y
                 downX = event.x
                 downY = event.y
+                previousPinchDistance = 0f
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.pointerCount >= 2) previousPinchDistance = pointerDistance(event)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                gameRenderer.rotate((event.x - previousX) * 0.45f, (event.y - previousY) * 0.45f)
-                previousX = event.x
-                previousY = event.y
+                if (event.pointerCount >= 2) {
+                    val distance = pointerDistance(event)
+                    if (previousPinchDistance > 0f) gameRenderer.zoom(previousPinchDistance - distance)
+                    previousPinchDistance = distance
+                } else {
+                    gameRenderer.rotate((event.x - previousX), (event.y - previousY))
+                    previousX = event.x
+                    previousY = event.y
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                previousPinchDistance = 0f
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                if (kotlin.math.abs(event.x - downX) < 12f &&
+                if (event.pointerCount == 1 &&
+                    kotlin.math.abs(event.x - downX) < 12f &&
                     kotlin.math.abs(event.y - downY) < 12f) {
                     selectNext()
                 }
+                previousPinchDistance = 0f
                 performClick()
                 return true
             }
         }
         return true
+    }
+
+    private fun pointerDistance(event: MotionEvent): Float {
+        val dx = event.getX(0) - event.getX(1)
+        val dy = event.getY(0) - event.getY(1)
+        return kotlin.math.sqrt(dx * dx + dy * dy)
     }
 
     override fun performClick(): Boolean {
