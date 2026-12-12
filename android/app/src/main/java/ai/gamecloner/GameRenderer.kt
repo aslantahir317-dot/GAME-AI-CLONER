@@ -81,6 +81,24 @@ class GameRenderer : GLSurfaceView.Renderer {
         return obj.id
     }
 
+    @Synchronized fun addTerrainTile(): String {
+        val count = world.objects.count { it.name == "Terrain" }
+        val x = ((count % 5) - 2) * 1.8f
+        val z = ((count / 5) - 2) * 1.8f
+        val obj = world.add(WorldObject(name = "Terrain", position = Vec3(x, -0.02f, z),
+            scale = Vec3(0.85f, 0.12f, 0.85f), color = 0xFF4C9B62.toInt()))
+        selectedId = obj.id
+        return obj.id
+    }
+
+    @Synchronized fun addWallBlock(): String {
+        val count = world.objects.count { it.name == "Wall" }
+        val obj = world.add(WorldObject(name = "Wall", position = Vec3((count % 6 - 3) * 1.1f, 0.8f, -2.5f),
+            scale = Vec3(0.5f, 0.8f, 0.5f), color = 0xFFB97855.toInt()))
+        selectedId = obj.id
+        return obj.id
+    }
+
     @Synchronized fun moveSelected(dx: Float, dy: Float, dz: Float): Boolean {
         val id = selectedId ?: return false
         return world.move(id, Vec3(dx, dy, dz))
