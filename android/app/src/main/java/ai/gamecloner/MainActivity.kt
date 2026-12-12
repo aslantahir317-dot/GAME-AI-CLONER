@@ -64,6 +64,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
         action("Hesap") { showAccountDialog() }
+        action("GamePass • $50/yıl") { showGamePassDialog() }
         action("Arkadaşlar") { showFriendsDialog() }
         action("Oyunu yayınla") { showPublishGameDialog() }
         action("Yayınlanan oyunlar") { showPublishedGames() }
@@ -128,6 +129,38 @@ class MainActivity : Activity() {
         prefs.getString("autosave", null)?.let { gameView.importScene(it) }
     }
 
+
+    private fun showGamePassDialog() {
+        val session = accountSession() ?: return
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("GAMEPASS • $50 / yıl")
+            .setMessage("GamePass yıllık üyelik planı.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nÜyelik durumunu kontrol edebilirsin.")
+            .setPositiveButton("Durumu kontrol et", null)
+            .setNegativeButton("Kapat", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                networkExecutor.execute {
+                    val result = runCatching { AccountApi(session.first).get("/gamepass/status", session.second) }
+                    runOnUiThread {
+                        result.onSuccess { status ->
+                            val active = status.optBoolean("active", false)
+                            val expires = status.optLong("expires_at", 0L)
+                            val detail = if (active) {
+                                "GamePass aktif. Bitiş: " + java.text.DateFormat.getDateTimeInstance()
+                                    .format(java.util.Date(expires * 1000))
+                            } else {
+                                "GamePass henüz aktif değil.\n\nFiyat: $50 / yıl\nSatın alma henüz etkin değil; güvenli mağaza ödemesi ve makbuz doğrulaması bağlanmadı. Bu ekranda ücret alınmaz."
+                            }
+                            AlertDialog.Builder(this).setTitle("GamePass durumu")
+                                .setMessage(detail).setPositiveButton("Tamam", null).show()
+                        }.onFailure { toast("GamePass bilgisi alınamadı: ${it.message}") }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
 
     private fun showMultiplayerRoomDialog() {
         val session = accountSession() ?: return
