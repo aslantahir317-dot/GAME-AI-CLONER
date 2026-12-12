@@ -26,6 +26,8 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
     fun removeSelected() = queueEvent { gameRenderer.removeSelected() }
     fun movePlayer(dx: Float, dz: Float) = queueEvent { gameRenderer.movePlayer(dx, dz) }
     fun jumpPlayer() = queueEvent { gameRenderer.jumpPlayer() }
+    fun playerState(username: String, callback: (org.json.JSONObject) -> Unit) = queueEvent { callback(gameRenderer.playerState(username)) }
+    fun updateRemotePlayer(username: String, x: Float, y: Float, z: Float) = queueEvent { gameRenderer.updateRemotePlayer(username, x, y, z) }
     fun selectNext() = queueEvent { gameRenderer.selectNext() }
 
     fun exportScene(): String {
