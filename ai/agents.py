@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from ai.providers import ModelProvider
+
 
 @dataclass
 class WorkItem:
@@ -91,19 +93,25 @@ class PlannerAgent:
 class SpecialistAgent:
     """Local specialist that turns a work item into a concrete engineering brief."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, provider: ModelProvider | None = None):
         self.name = name
+        self.provider = provider
 
-    def run(self, item: WorkItem) -> dict[str, Any]:
-        return {
-            "work_id": item.id,
-            "agent": self.name,
-            "objective": item.objective,
-            "deliverable": item.deliverable,
-            "depends_on": item.depends_on,
-            "acceptance_checks": item.acceptance_checks,
-            "status": "queued",
-        }
+    def run(self, item: WorkItem, goal: str) -> dict[str, Any]:
+        brief = {"work_id": item.id, "agent": self.name, "objective": item.objective,
+                 "deliverable": item.deliverable, "depends_on": item.depends_on,
+                 "acceptance_checks": item.acceptance_checks}
+        if self.provider is None:
+            return {**brief, "status": "queued", "notice": "No model provider configured; role brief only."}
+        prompt = ("You are the " + self.name + " specialist building an original 3D creator platform. "
+                  "Do not copy proprietary code, branding or private assets. Return architecture, modules, "
+                  "ordered steps, edge cases and tests. Do not claim code changed or tests ran. Never request credentials.\n"
+                  + "Goal: " + goal[:500] + "\nTask: " + str(brief))
+        try:
+            proposal = self.provider.generate("Be a careful senior game-engine engineer. Be specific and honest.", prompt)
+            return {**brief, "status": "model_generated", "proposal": proposal}
+        except RuntimeError:
+            return {**brief, "status": "provider_error", "notice": "Model unavailable; no work executed."}
 
 
 class ReviewerAgent:
@@ -154,6 +162,7 @@ class AgentTeam:
         self.planner = PlannerAgent()
         self.reviewer = ReviewerAgent()
         self.tester = TesterAgent()
+        self.provider = ModelProvider.from_env()
 
     def run(self, goal: str, notes: list[str] | None = None) -> dict[str, Any]:
         if not isinstance(goal, str) or len(goal.strip()) < 3:
@@ -162,7 +171,7 @@ class AgentTeam:
         analysis = self.analyst.run(goal, observations)
         work_items = self.planner.run(analysis)
         briefs = [
-            SpecialistAgent(item.agent).run(item)
+            SpecialistAgent(item.agent, self.provider).run(item, goal)
             for item in work_items
         ]
         review = self.reviewer.run(briefs)
@@ -178,8 +187,9 @@ class AgentTeam:
             "specialist_briefs": briefs,
             "review": review,
             "tests": checks,
-            "execution_status": "planned",
-            "notice": "Local role agents create and review work plans; queued tasks are not completed implementations.",
+            "execution_status": ("model_assisted_planning" if any(b["status"] == "model_generated" for b in briefs) else "planned"),
+            "model_provider_configured": self.provider is not None,
+            "notice": "Model proposals are not code changes. Code execution and commits remain disabled.",
         }
 
 
