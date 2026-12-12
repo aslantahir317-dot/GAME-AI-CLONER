@@ -72,6 +72,22 @@ class ServiceApiTests(unittest.TestCase):
         self.assertFalse(response.json()["applied"])
         self.assertFalse(response.json()["tests_executed"])
 
+
+    def test_websocket_room_presence_and_chat(self):
+        with self.client.websocket_connect("/ws/rooms/test-room") as first:
+            with self.client.websocket_connect("/ws/rooms/test-room") as second:
+                presence = first.receive_json()
+                self.assertEqual(presence["type"], "presence")
+                self.assertEqual(presence["players"], 2)
+                second.send_json({"type": "chat", "text": "Hello room"})
+                message = first.receive_json()
+                self.assertEqual(message, {"type": "chat", "text": "Hello room"})
+
+    def test_websocket_rejects_invalid_room_id(self):
+        with self.assertRaises(Exception):
+            with self.client.websocket_connect("/ws/rooms/invalid%20room"):
+                pass
+
     def test_review_rejects_unsafe_path(self):
         team.provider = FakeProvider()
         response = self.client.post(
