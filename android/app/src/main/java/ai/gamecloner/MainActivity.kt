@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private val accountPrefs by lazy { getSharedPreferences("game_account", MODE_PRIVATE) }
     private val networkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var multiplayerClient: MultiplayerRoomClient? = null
+    private var gamePassBilling: GooglePlayGamePass? = null
     private val multiplayerHandler = Handler(Looper.getMainLooper())
     private val multiplayerSync = object : Runnable {
         override fun run() {
@@ -134,12 +135,21 @@ class MainActivity : Activity() {
         val session = accountSession() ?: return
         val dialog = AlertDialog.Builder(this)
             .setTitle("GAMEPASS • $50 / yıl")
-            .setMessage("GamePass yıllık üyelik planı.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nÜyelik durumunu kontrol edebilirsin.")
-            .setPositiveButton("Durumu kontrol et", null)
+            .setMessage("Yıllık GamePass aboneliği.\n\n• Gelişmiş AI araçları\n• Daha fazla dünya kaydı\n• Özel profil rozeti\n\nSatın alma Google Play üzerinden yapılır. Üyelik yalnızca sunucu doğrulamasından sonra açılır.")
+            .setPositiveButton("Google Play ile satın al", null)
+            .setNeutralButton("Durumu kontrol et", null)
             .setNegativeButton("Kapat", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                gamePassBilling?.close()
+                gamePassBilling = GooglePlayGamePass(this, session.first, session.second) { message ->
+                    runOnUiThread { toast(message) }
+                }
+                dialog.dismiss()
+                gamePassBilling?.purchase()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 networkExecutor.execute {
                     val result = runCatching { AccountApi(session.first).get("/gamepass/status", session.second) }
                     runOnUiThread {
@@ -150,7 +160,9 @@ class MainActivity : Activity() {
                                 "GamePass aktif. Bitiş: " + java.text.DateFormat.getDateTimeInstance()
                                     .format(java.util.Date(expires * 1000))
                             } else {
-                                "GamePass henüz aktif değil.\n\nFiyat: $50 / yıl\nSatın alma henüz etkin değil; güvenli mağaza ödemesi ve makbuz doğrulaması bağlanmadı. Bu ekranda ücret alınmaz."
+                                "GamePass aktif değil.\n\nFiyat: $50 / yıl\nSatın alma kullanılabilirliği: " +
+                                    if (status.optBoolean("purchase_enabled", false)) "Sunucu doğrulaması yapılandırılmış."
+                                    else "Sunucu tarafı Google Play ayarları henüz tamamlanmamış."
                             }
                             AlertDialog.Builder(this).setTitle("GamePass durumu")
                                 .setMessage(detail).setPositiveButton("Tamam", null).show()
@@ -554,6 +566,8 @@ class MainActivity : Activity() {
         multiplayerHandler.removeCallbacks(multiplayerSync)
         multiplayerClient?.close()
         multiplayerClient = null
+        gamePassBilling?.close()
+        gamePassBilling = null
         networkExecutor.shutdown()
         super.onDestroy()
     }
