@@ -64,6 +64,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, 48).apply { setMargins(3, 0, 3, 0) })
         }
         action("Hesap") { showAccountDialog() }
+        action("Roblox • Bağlantı kurulumu") { showRobloxSetupDialog() }
         action("GamePass • ÜCRETSİZ") { showGamePassDialog() }
         action("Arkadaşlar") { showFriendsDialog() }
         action("Oyunu yayınla") { showPublishGameDialog() }
@@ -129,6 +130,32 @@ class MainActivity : Activity() {
         prefs.getString("autosave", null)?.let { gameView.importScene(it) }
     }
 
+
+
+    private fun showRobloxSetupDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Roblox hesabı • Güvenli bağlantı")
+            .setMessage(
+                "Roblox hesabına güvenli bağlanma özelliğinin kurulumu gerekiyor. " +
+                "Bu sürüm henüz hesabına bağlanmıyor ve Roblox'ta değişiklik yapmıyor.\n\n" +
+                "Kurulum, Roblox'un resmî OAuth 2.0 izniyle yapılacak. Şifreni, çerezini veya doğrulama kodunu uygulamaya vermeyeceksin. " +
+                "OAuth uygulamasının kaydı ve geliştirici doğrulaması Roblox tarafından istenebilir; bunu bir ebeveynin/yasal vasinle birlikte yap.\n\n" +
+                "Bağlantı hazır olduğunda AI yalnızca senin izin verdiğin deneyimin adını/açıklamasını değiştirebilecek. " +
+                "Her değişiklikten önce senden onay alınacak."
+            )
+            .setPositiveButton("Resmî kurulum rehberi") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "https://create.roblox.com/docs/cloud/auth/oauth2-registration"
+                )))
+            }
+            .setNeutralButton("Creator Dashboard") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
+                    "https://create.roblox.com/dashboard/creations"
+                )))
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
 
     private fun showGamePassDialog() {
         val session = accountSession() ?: return
