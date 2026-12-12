@@ -58,11 +58,11 @@ class MainActivity : Activity() {
         action("Oyunu yayınla") { showPublishGameDialog() }
         action("Yayınlanan oyunlar") { showPublishedGames() }
         action("Çok oyunculu oda") { showMultiplayerRoomDialog() }
-        action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f) }
-        action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f) }
-        action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f) }
-        action("Oyuncu ▼") { gameView.movePlayer(0f, 0.35f) }
-        action("Zıpla") { gameView.jumpPlayer() }
+        action("Oyuncu ◀") { gameView.movePlayer(-0.35f, 0f); syncPlayerState() }
+        action("Oyuncu ▶") { gameView.movePlayer(0.35f, 0f); syncPlayerState() }
+        action("Oyuncu ▲") { gameView.movePlayer(0f, -0.35f); syncPlayerState() }
+        action("Oyuncu ▼") { gameView.movePlayer(0f, 0.35f); syncPlayerState() }
+        action("Zıpla") { gameView.jumpPlayer(); syncPlayerState() }
         action("Seç") { gameView.selectNext() }
         action("+ Küp") { gameView.addCube() }
         action("+ Arazi") { gameView.addTerrainTile() }
@@ -146,7 +146,8 @@ class MainActivity : Activity() {
                             wsUrl,
                             session.second,
                             onEvent = { message -> runOnUiThread { toast(message) } },
-                            onClosed = { message -> runOnUiThread { toast(message) } }
+                            onDisconnected = { message -> runOnUiThread { toast(message) } },
+                            onPlayerState = { name, x, y, z -> gameView.updateRemotePlayer(name, x, y, z) }
                         )
                         multiplayerClient = client
                         client.connect()
@@ -208,6 +209,19 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun syncPlayerState() {
+        val client = multiplayerClient ?: return
+        val username = accountPrefs.getString("username", "Oyuncu") ?: "Oyuncu"
+        gameView.playerState(username) { state ->
+            client.sendPlayerState(
+                username,
+                state.optDouble("x", 0.0).toFloat(),
+                state.optDouble("y", 0.4).toFloat(),
+                state.optDouble("z", 0.0).toFloat()
+            )
+        }
     }
 
     private fun accountSession(): Triple<String, String, String>? {
