@@ -143,7 +143,7 @@ class MainActivity : Activity() {
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 gamePassBilling?.close()
-                gamePassBilling = GooglePlayGamePass(this, session.first, session.second) { message ->
+                gamePassBilling = GooglePlayGamePass(this, session.first, session.second, session.third) { message ->
                     runOnUiThread { toast(message) }
                 }
                 dialog.dismiss()
