@@ -264,6 +264,9 @@ def gamepass_status(user: dict[str, Any] = Depends(current_user)):
         "active": active,
         "expires_at": expires_at if active else None,
         "purchase_enabled": False,
+        "account_bound": True,
+        "retained_on_same_account": True,
+        "billing_period_requires_renewal": True,
         "message": "Store billing and server-side receipt verification are not configured.",
     }
 
