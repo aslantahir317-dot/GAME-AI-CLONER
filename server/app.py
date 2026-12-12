@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 try:
     from ai.agents import AgentTeam
-    from ai.workbench import generate_code_proposal
+    from ai.workbench import generate_code_proposal, review_code_proposal, review_code_proposal
 except ModuleNotFoundError:
     import sys
     from pathlib import Path
@@ -35,6 +35,9 @@ class CodeProposalRequest(BaseModel):
     task: str = Field(min_length=10, max_length=2000)
     context: list[dict[str, str]] = Field(default_factory=list, max_length=8)
 
+class CodeReviewRequest(BaseModel):
+    proposal: dict[str, Any]
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "GAME AI CLONER", "rooms": len(rooms)}
@@ -49,6 +52,17 @@ def generate_code(request: CodeProposalRequest):
     from fastapi import HTTPException
     try:
         return generate_code_proposal(team.provider, request.task, request.context)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+@app.post("/agents/review")
+def review_code(request: CodeReviewRequest):
+    """Run an independent advisory review; never applies or executes proposed code."""
+    from fastapi import HTTPException
+    try:
+        return review_code_proposal(team.provider, request.proposal)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except ValueError as exc:
