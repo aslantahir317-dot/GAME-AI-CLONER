@@ -9,7 +9,10 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from ai.providers import ModelProvider
+try:
+    from ai.providers import ModelProvider
+except ModuleNotFoundError:
+    from providers import ModelProvider
 
 
 @dataclass
