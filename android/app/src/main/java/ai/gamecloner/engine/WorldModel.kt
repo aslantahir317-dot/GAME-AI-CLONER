@@ -17,21 +17,21 @@ data class WorldObject(
     val color: Int = 0xFF55A7FF.toInt()
 )
 
-/** Rendering-independent scene data with validated, versioned serialization. */
+/** Thread-safe, rendering-independent scene model with versioned JSON persistence. */
 class WorldModel {
     private val mutableObjects = mutableListOf<WorldObject>()
-    val objects: List<WorldObject> get() = mutableObjects.toList()
+    val objects: List<WorldObject> @Synchronized get() = mutableObjects.toList()
     var revision: Long = 0
         private set
 
-    fun add(obj: WorldObject = WorldObject()): WorldObject {
+    @Synchronized fun add(obj: WorldObject = WorldObject()): WorldObject {
         require(mutableObjects.none { it.id == obj.id }) { "Duplicate object id" }
         mutableObjects += obj
         revision++
         return obj
     }
 
-    fun move(id: String, delta: Vec3): Boolean {
+    @Synchronized fun move(id: String, delta: Vec3): Boolean {
         val index = mutableObjects.indexOfFirst { it.id == id }
         if (index < 0) return false
         val old = mutableObjects[index]
@@ -40,7 +40,7 @@ class WorldModel {
         return true
     }
 
-    fun resize(id: String, factor: Float): Boolean {
+    @Synchronized fun resize(id: String, factor: Float): Boolean {
         require(factor.isFinite() && factor > 0f)
         val index = mutableObjects.indexOfFirst { it.id == id }
         if (index < 0) return false
@@ -54,13 +54,13 @@ class WorldModel {
         return true
     }
 
-    fun remove(id: String): Boolean {
+    @Synchronized fun remove(id: String): Boolean {
         val changed = mutableObjects.removeAll { it.id == id }
         if (changed) revision++
         return changed
     }
 
-    fun toJson(): String {
+    @Synchronized fun toJson(): String {
         val root = JSONObject().put("format", "game-ai-cloner-scene").put("version", 1)
         val array = JSONArray()
         mutableObjects.forEach { obj ->
@@ -69,6 +69,13 @@ class WorldModel {
                 .put("position", vectorJson(obj.position)).put("scale", vectorJson(obj.scale)))
         }
         return root.put("objects", array).toString()
+    }
+
+    @Synchronized fun loadJson(source: String) {
+        val parsed = fromJson(source)
+        mutableObjects.clear()
+        mutableObjects.addAll(parsed.objects)
+        revision++
     }
 
     companion object {
