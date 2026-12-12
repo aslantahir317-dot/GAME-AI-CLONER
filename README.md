@@ -80,3 +80,18 @@ second, independent model request to inspect correctness, maintainability and
 security. It returns an advisory approve, revise or reject verdict with
 issues, security concerns and suggested tests. The review does not apply code
 or execute tests; human review remains required.
+
+## Roblox account connection (setup required)
+
+The Android app now has a **Roblox • Bağlantı kurulumu** entry that opens Roblox's official OAuth registration guide and Creator Dashboard. It does not yet connect an account or modify any Roblox experience. No Roblox password, browser cookie, or verification code is collected.
+
+A real integration requires a Roblox OAuth application registered by an eligible, verified app developer, a registered redirect URI, and an implementation of Authorization Code + PKCE. Roblox requires PKCE for public/mobile clients. Request only the minimum scopes needed; the documented `universe:write` scope is required for editing an authorized user's experiences. OAuth is currently beta and may change. Account authorization is a separate user consent step. A parent/guardian should supervise setup for a teen account; do not bypass Roblox age or identity checks.
+
+After OAuth is configured, the intended workflow is: select an experience, let the AI prepare a proposed title/description, show a preview, and require explicit user confirmation before sending any update. The app must never publish or rename automatically without that confirmation.
+
+Official references:
+- https://create.roblox.com/docs/cloud/auth/oauth2-overview
+- https://create.roblox.com/docs/cloud/auth/oauth2-registration
+- https://create.roblox.com/docs/cloud/auth/oauth2-develop
+- https://create.roblox.com/docs/cloud/reference/features/universes
+- https://create.roblox.com/docs/cloud/reference/scopes
