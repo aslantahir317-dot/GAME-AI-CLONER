@@ -44,6 +44,11 @@ Install server/requirements.txt, then run from the repository root:
 
 The WebSocket relay is a development foundation only. It is in-memory and unauthenticated; do not expose it publicly as a production multiplayer service. Production requires authenticated identities, authorization, server-authoritative simulation, persistence, rate limiting, moderation, abuse reporting and secure deployment.
 
+## GamePass account retention and deployment storage
+GamePass records are linked to the user's account, not the installed APK. Reinstalling the app will not remove membership while the user signs into the same account. The $50 plan is annual and remains active through its verified expiry date; renewal is required to continue after that date.
+
+The SQLite database must live on durable storage in production. Set `GAME_DB_PATH` to a file path on the hosting provider's persistent disk (for example, `/var/data/game_data.sqlite3` only when that disk is actually mounted). If the host uses an ephemeral filesystem, account and membership records can be lost on redeploy/restart. Back up the database. Store billing and server-side receipt verification are not yet configured, so purchases are not enabled and no payment should be collected.
+
 ## Build
 GitHub Actions builds a debug APK on pushes to main. Download the artifact from the repository Actions page.
 
