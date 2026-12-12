@@ -67,5 +67,31 @@ class AgentTeamTests(unittest.TestCase):
             generate_code_proposal(None, "Create a safe module", [])
 
 
+    def test_independent_reviewer_returns_advisory_report(self):
+        class FakeProvider:
+            def generate(self, system_prompt, user_prompt):
+                return '{"verdict":"revise","summary":"Add input checks","issues":["Missing validation"],"security_concerns":[],"suggested_tests":["Test empty input"]}'
+        proposal = {"files": [{"path": "ai/example.py", "content": "VALUE = 1"}]}
+        report = review_code_proposal(FakeProvider(), proposal)
+        self.assertEqual(report["verdict"], "revise")
+        self.assertFalse(report["applied"])
+        self.assertFalse(report["tests_executed"])
+        self.assertEqual(report["issues"], ["Missing validation"])
+
+    def test_reviewer_rejects_invalid_verdict(self):
+        class FakeProvider:
+            def generate(self, system_prompt, user_prompt):
+                return '{"verdict":"ship_it","summary":"ok"}'
+        with self.assertRaises(ValueError):
+            review_code_proposal(FakeProvider(), {
+                "files": [{"path": "ai/example.py", "content": "x"}]
+            })
+
+    def test_reviewer_requires_provider(self):
+        with self.assertRaises(RuntimeError):
+            review_code_proposal(None, {
+                "files": [{"path": "ai/example.py", "content": "x"}]
+            })
+
 if __name__ == "__main__":
     unittest.main()
