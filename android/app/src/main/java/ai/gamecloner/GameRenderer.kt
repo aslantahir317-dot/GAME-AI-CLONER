@@ -27,6 +27,10 @@ class GameRenderer : GLSurfaceView.Renderer {
     private val view = FloatArray(16)
     private val model = FloatArray(16)
     private val mvp = FloatArray(16)
+    private val viewProjection = FloatArray(16)
+    private val inverseViewProjection = FloatArray(16)
+    private var viewportWidth = 1
+    private var viewportHeight = 1
     private var program = 0
     private var positionHandle = 0
     private var colorHandle = 0
@@ -83,6 +87,84 @@ class GameRenderer : GLSurfaceView.Renderer {
         if (editable.isEmpty()) { selectedId = null; return }
         val current = editable.indexOfFirst { it.id == selectedId }
         selectedId = editable[(current + 1) % editable.size].id
+    }
+
+    /**
+     * Select the nearest editable object intersected by a ray from the screen touch.
+     * Called on the GL thread so the camera matrices and scene snapshot stay consistent.
+     */
+    @Synchronized fun selectAt(screenX: Float, screenY: Float, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val ndcX = (2f * screenX / width) - 1f
+        val ndcY = 1f - (2f * screenY / height)
+        if (!Matrix.invertM(inverseViewProjection, 0, viewProjection, 0)) {
+            selectedId = null
+            return
+        }
+
+        fun unproject(z: Float): FloatArray? {
+            val input = floatArrayOf(ndcX, ndcY, z, 1f)
+            val output = FloatArray(4)
+            Matrix.multiplyMV(output, 0, inverseViewProjection, 0, input, 0)
+            if (kotlin.math.abs(output[3]) < 1e-6f) return null
+            val inverseW = 1f / output[3]
+            return floatArrayOf(output[0] * inverseW, output[1] * inverseW, output[2] * inverseW)
+        }
+
+        val nearPoint = unproject(-1f) ?: return
+        val farPoint = unproject(1f) ?: return
+        val direction = floatArrayOf(
+            farPoint[0] - nearPoint[0],
+            farPoint[1] - nearPoint[1],
+            farPoint[2] - nearPoint[2]
+        )
+        val length = kotlin.math.sqrt(
+            direction[0] * direction[0] +
+            direction[1] * direction[1] +
+            direction[2] * direction[2]
+        )
+        if (length < 1e-6f) return
+        for (i in direction.indices) direction[i] /= length
+
+        var nearestDistance = Float.POSITIVE_INFINITY
+        var nearestId: String? = null
+        world.objects.asSequence()
+            .filter { it.id != playerId && it.name != "Ground" }
+            .forEach { obj ->
+                val distance = rayBoxDistance(nearPoint, direction, obj)
+                if (distance != null && distance < nearestDistance) {
+                    nearestDistance = distance
+                    nearestId = obj.id
+                }
+            }
+        selectedId = nearestId
+    }
+
+    private fun rayBoxDistance(
+        origin: FloatArray,
+        direction: FloatArray,
+        obj: WorldObject
+    ): Float? {
+        val center = floatArrayOf(obj.position.x, obj.position.y, obj.position.z)
+        val extent = floatArrayOf(obj.scale.x, obj.scale.y, obj.scale.z)
+        var entry = 0f
+        var exit = Float.POSITIVE_INFINITY
+
+        for (axis in 0..2) {
+            val minimum = center[axis] - extent[axis]
+            val maximum = center[axis] + extent[axis]
+            val rayDirection = direction[axis]
+            if (kotlin.math.abs(rayDirection) < 1e-6f) {
+                if (origin[axis] < minimum || origin[axis] > maximum) return null
+                continue
+            }
+            val first = (minimum - origin[axis]) / rayDirection
+            val second = (maximum - origin[axis]) / rayDirection
+            entry = kotlin.math.max(entry, kotlin.math.min(first, second))
+            exit = kotlin.math.min(exit, kotlin.math.max(first, second))
+            if (exit < entry) return null
+        }
+        return if (exit >= 0f) entry else null
     }
 
     private fun updatePlayerPhysics() {
@@ -193,6 +275,8 @@ class GameRenderer : GLSurfaceView.Renderer {
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        viewportWidth = width.coerceAtLeast(1)
+        viewportHeight = height.coerceAtLeast(1)
         GLES20.glViewport(0, 0, width, height)
         val ratio = (width.toFloat() / height.coerceAtLeast(1)).coerceAtLeast(0.25f)
         Matrix.perspectiveM(projection, 0, 55f, ratio, 0.1f, 100f)
@@ -214,6 +298,7 @@ class GameRenderer : GLSurfaceView.Renderer {
         val eyeZ = targetZ + horizontal * kotlin.math.cos(yaw).toFloat()
         Matrix.setLookAtM(view, 0, eyeX, eyeY, eyeZ,
             targetX, targetY, targetZ, 0f, 1f, 0f)
+        Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 12, vertices)
         (world.objects + remoteWorld.objects).forEach { obj ->

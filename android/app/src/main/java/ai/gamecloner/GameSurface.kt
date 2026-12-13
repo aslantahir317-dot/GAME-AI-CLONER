@@ -72,7 +72,11 @@ class GameSurface(context: Context) : GLSurfaceView(context) {
                 if (event.pointerCount == 1 &&
                     kotlin.math.abs(event.x - downX) < 12f &&
                     kotlin.math.abs(event.y - downY) < 12f) {
-                    selectNext()
+                    val tapX = event.x
+                    val tapY = event.y
+                    val viewWidth = width
+                    val viewHeight = height
+                    queueEvent { gameRenderer.selectAt(tapX, tapY, viewWidth, viewHeight) }
                 }
                 previousPinchDistance = 0f
                 performClick()
